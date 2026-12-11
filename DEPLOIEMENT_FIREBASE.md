@@ -1,4 +1,18 @@
-# Mise en ligne sur Firebase
+# Mise en ligne
+
+## Option recommandée : Vercel (site + API) + Firebase (base de données)
+
+Pas besoin du forfait Blaze de Firebase : Vercel héberge le site et les routes `/api/*` (Gemini, via `api/[...path].ts`), Firebase ne sert que pour Firestore.
+
+1. **Firebase** (console) : créer le projet, activer Firestore (`europe-west1`) et Authentication > Anonyme, ajouter une app Web. Dans **Firestore > Règles**, coller le contenu de `firestore.rules` puis Publier.
+2. **Vercel** : *Add New > Project* > importer le dépôt GitHub `natif-body/Natif-Body-`. Ajouter les variables d'environnement : `GEMINI_API_KEY` et les `VITE_FIREBASE_*` (voir `.env.example`). Deploy.
+3. Ensuite, chaque `git push` republie automatiquement le site.
+
+Limite Vercel : 4,5 Mo par requête (photos/audio envoyés à l'IA).
+
+---
+
+# Variante : tout sur Firebase
 
 L'app est prête pour Firebase :
 

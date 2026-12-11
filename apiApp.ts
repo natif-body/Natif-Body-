@@ -16,7 +16,7 @@ function getAI() {
 
 /**
  * Toutes les routes /api/* (Gemini). Partagées entre le serveur local (server.ts)
- * et la Cloud Function Firebase (functions/src/index.ts).
+ * et la Cloud Function Firebase (functions/src/index.ts) et la fonction Vercel (api/[...path].ts).
  */
 export function createApiApp() {
   const app = express();

@@ -1,6 +1,6 @@
 import { onRequest } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
-import { createApiApp } from '../../api';
+import { createApiApp } from '../../apiApp';
 
 // Clé Gemini stockée dans Secret Manager :
 //   firebase functions:secrets:set GEMINI_API_KEY

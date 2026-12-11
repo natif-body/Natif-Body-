@@ -25,7 +25,9 @@
   },
   "include": [
     "src",
-    "server.ts"
+    "server.ts",
+    "apiApp.ts",
+    "api"
   ],
   "exclude": [
     "dist",
