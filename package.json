@@ -9,7 +9,11 @@
     "start": "node dist/server.cjs",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "build:web": "vite build",
+    "emulators": "firebase emulators:start --project demo-natif-body",
+    "deploy": "npm run build:web && firebase deploy",
+    "deploy:web": "npm run build:web && firebase deploy --only hosting,firestore"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -19,6 +23,7 @@
     "date-fns": "^4.4.0",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
+    "firebase": "^13.5.0",
     "html2canvas-pro": "^2.3.9",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.8",
@@ -36,6 +41,7 @@
     "@types/node": "^22.14.0",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.25.0",
+    "firebase-tools": "^15.39.0",
     "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",

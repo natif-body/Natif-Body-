@@ -1,0 +1,12 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Données de l'app Natif Body.
+    // ATTENTION : l'app utilise pour l'instant une connexion Firebase anonyme.
+    // Tout appareil qui ouvre l'app peut donc lire/écrire. Étape suivante :
+    // de vrais comptes (email/mot de passe) et des règles par rôle coach/client.
+    match /natifbody/{document=**} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}

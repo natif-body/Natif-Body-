@@ -1,6 +1,8 @@
 import { comprehensiveFoodsDB } from '../data/foodsDB';
 import { genericFoodsDB } from '../data/genericFoodsDB';
-import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
+import { SyncBadge } from '../components/SyncBadge';
+import { startFirebaseSync, isFirebaseEnabled, type SyncHandle, type SyncStatus } from '../lib/firebaseSync';
 import { 
   Food, 
   PrepMyMeal, 
@@ -86,7 +88,16 @@ interface AppState {
   bilanRequests: BilanDeFormeRequest[];
 }
 
+// Listes de l'état partagées via Firestore (currentUser reste propre à chaque appareil).
+const SYNCED_ARRAY_KEYS: (keyof AppState & string)[] = [
+  'users', 'alerts', 'history', 'messages', 'changeRequests', 'notifications', 'licenses',
+  'subscriptions', 'checkIns', 'foods', 'prepMyMeals', 'supplements', 'mealPlans', 'tracking',
+  'extras', 'activities', 'bloodTests', 'exercises', 'workoutPrograms', 'workoutLogs',
+  'personalRecords', 'sportsMessages', 'bilanRequests',
+];
+
 interface AppContextProps extends AppState {
+  syncStatus: SyncStatus;
   setCurrentUser: (user: User) => void;
   addUser: (user: User) => void;
   deleteUser: (id: string) => void;
@@ -146,6 +157,74 @@ interface AppContextProps extends AppState {
   submitNutriCoachingWizard: (userId: string, settings: UserSettings) => void;
   validateAndSendSportProgram: (userId: string, programId: string, coachNotes?: string, homeOutdoorProgramId?: string | null) => void;
   validateAndSendNutriPlan: (userId: string) => void;
+}
+
+// État par défaut (données de démo). Sert aussi de référence pour la synchro Firebase :
+// seules les différences par rapport à cet état sont stockées dans Firestore.
+export function buildDefaultState(): AppState {
+  const defaultInitUsers = mockUsers.map(u => ({
+    ...u,
+    hasNutriCoaching: true,
+    hasNatifBody: true,
+    assignedProgramId: u.role === 'client' ? 'prog_fullbody_sante' : undefined
+  }));
+
+  return {
+    currentUser: defaultInitUsers[2],
+    users: defaultInitUsers,
+    alerts: mockAlerts,
+    history: mockHistory,
+    messages: mockMessages,
+    changeRequests: mockChangeRequests,
+    notifications: mockNotifications,
+    licenses: mockLicenses,
+    subscriptions: mockSubscriptions,
+    checkIns: mockCheckIns,
+    settings: defaultSettings,
+    foods: (function() {
+      const foodMap = new Map<string, Food>();
+      for (const gf of genericFoodsDB) foodMap.set(gf.id, { ...gf, foodType: 'generic', brand: 'Générique', shop: 'Général' });
+      for (const df of defaultFoods) if (!foodMap.has(df.id)) foodMap.set(df.id, df);
+      for (const cf of comprehensiveFoodsDB) if (!foodMap.has(cf.id)) foodMap.set(cf.id, cf);
+      return Array.from(foodMap.values())
+        .filter(f => f.id !== 'f_omega3' && f.id !== 'f_whey' && f.family !== 'Compléments')
+        .map(f => ({
+          ...f,
+          name: f.name || 'Aliment',
+          kcal: Math.round(Number(f.kcal) || 0),
+          protein: Number((Number(f.protein) || 0).toFixed(1)),
+          carbs: Number((Number(f.carbs) || 0).toFixed(1)),
+          fat: Number((Number(f.fat) || 0).toFixed(1)),
+          foodType: f.foodType || 'generic'
+        }));
+    })(),
+    prepMyMeals: defaultPrepMyMeals,
+    supplements: defaultSupplements,
+    mealPlans: [
+      ...defaultMealPlans,
+      { id: 'mp_sans_pmm_t', dayType: 'Training', prepMyMealId: 'sans_pmm', wheyG: 40, avoineG: 60, fruitsRougesG: 150, bjorgMl: 300, bananeG: 150, painSeigleG: 60, beurreCacahuetesG: 30, skyrG: 200, soupeMl: 250, huileOliveG: 20, omega3Dose: 1 },
+      { id: 'mp_sans_pmm_r', dayType: 'Repos', prepMyMealId: 'sans_pmm', wheyG: 40, avoineG: 40, fruitsRougesG: 150, bjorgMl: 300, bananeG: 100, painSeigleG: 40, beurreCacahuetesG: 30, skyrG: 200, soupeMl: 250, huileOliveG: 20, omega3Dose: 1 }
+    ],
+    tracking: [],
+    extras: [],
+    activities: [],
+    bloodTests: [],
+    // Natif Body
+    exercises: defaultExercises,
+    workoutPrograms: defaultWorkoutPrograms.map(p => {
+      const sessions = getProgramSessions(p);
+      return {
+        ...p,
+        sessions,
+        frequencyHebdo: p.frequencyHebdo || p.weeklyFrequency || (sessions.length || 3),
+        level: p.level || 'Intermédiaire'
+      };
+    }),
+    workoutLogs: mockWorkoutLogs,
+    personalRecords: mockPersonalRecords,
+    sportsMessages: mockSportsMessages,
+    bilanRequests: mockPendingBilanRequests,
+  };
 }
 
 const AppContext = createContext<AppContextProps | undefined>(undefined);
@@ -367,73 +446,42 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       }
     }
 
-    const defaultInitUsers = mockUsers.map(u => ({
-      ...u,
-      hasNutriCoaching: true,
-      hasNatifBody: true,
-      assignedProgramId: u.role === 'client' ? 'prog_fullbody_sante' : undefined
-    }));
-
-    return {
-      currentUser: defaultInitUsers[2],
-      users: defaultInitUsers,
-      alerts: mockAlerts,
-      history: mockHistory,
-      messages: mockMessages,
-      changeRequests: mockChangeRequests,
-      notifications: mockNotifications,
-      licenses: mockLicenses,
-      subscriptions: mockSubscriptions,
-      checkIns: mockCheckIns,
-      settings: defaultSettings,
-      foods: (function() {
-        const foodMap = new Map<string, Food>();
-        for (const gf of genericFoodsDB) foodMap.set(gf.id, { ...gf, foodType: 'generic', brand: 'Générique', shop: 'Général' });
-        for (const df of defaultFoods) if (!foodMap.has(df.id)) foodMap.set(df.id, df);
-        for (const cf of comprehensiveFoodsDB) if (!foodMap.has(cf.id)) foodMap.set(cf.id, cf);
-        return Array.from(foodMap.values())
-          .filter(f => f.id !== 'f_omega3' && f.id !== 'f_whey' && f.family !== 'Compléments')
-          .map(f => ({
-            ...f,
-            name: f.name || 'Aliment',
-            kcal: Math.round(Number(f.kcal) || 0),
-            protein: Number((Number(f.protein) || 0).toFixed(1)),
-            carbs: Number((Number(f.carbs) || 0).toFixed(1)),
-            fat: Number((Number(f.fat) || 0).toFixed(1)),
-            foodType: f.foodType || 'generic'
-          }));
-      })(),
-      prepMyMeals: defaultPrepMyMeals,
-      supplements: defaultSupplements,
-      mealPlans: [
-        ...defaultMealPlans,
-        { id: 'mp_sans_pmm_t', dayType: 'Training', prepMyMealId: 'sans_pmm', wheyG: 40, avoineG: 60, fruitsRougesG: 150, bjorgMl: 300, bananeG: 150, painSeigleG: 60, beurreCacahuetesG: 30, skyrG: 200, soupeMl: 250, huileOliveG: 20, omega3Dose: 1 },
-        { id: 'mp_sans_pmm_r', dayType: 'Repos', prepMyMealId: 'sans_pmm', wheyG: 40, avoineG: 40, fruitsRougesG: 150, bjorgMl: 300, bananeG: 100, painSeigleG: 40, beurreCacahuetesG: 30, skyrG: 200, soupeMl: 250, huileOliveG: 20, omega3Dose: 1 }
-      ],
-      tracking: [],
-      extras: [],
-      activities: [],
-      bloodTests: [],
-      // Natif Body
-      exercises: defaultExercises,
-      workoutPrograms: defaultWorkoutPrograms.map(p => {
-        const sessions = getProgramSessions(p);
-        return {
-          ...p,
-          sessions,
-          frequencyHebdo: p.frequencyHebdo || p.weeklyFrequency || (sessions.length || 3),
-          level: p.level || 'Intermédiaire'
-        };
-      }),
-      workoutLogs: mockWorkoutLogs,
-      personalRecords: mockPersonalRecords,
-      sportsMessages: mockSportsMessages,
-      bilanRequests: mockPendingBilanRequests,
-    };
+    return buildDefaultState();
   });
 
   useEffect(() => {
     localStorage.setItem('nutrition_app_state', JSON.stringify(state));
+  }, [state]);
+
+  // --- Synchronisation Firebase (base de données partagée) ---
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>(isFirebaseEnabled ? 'connecting' : 'disabled');
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const syncRef = useRef<SyncHandle | null>(null);
+
+  useEffect(() => {
+    const handle = startFirebaseSync<AppState>({
+      arrayKeys: SYNCED_ARRAY_KEYS,
+      objectKeys: ['settings'],
+      baseline: buildDefaultState(),
+      getState: () => stateRef.current,
+      applyRemote: updater => setState(prev => {
+        let next = updater(prev);
+        // Garder l'utilisateur connecté à jour si sa fiche a changé ailleurs.
+        if (next.users !== prev.users) {
+          const fresh = next.users.find(u => u.id === prev.currentUser.id);
+          if (fresh) next = { ...next, currentUser: fresh };
+        }
+        return next;
+      }),
+      onStatus: setSyncStatus,
+    });
+    syncRef.current = handle;
+    return () => handle.stop();
+  }, []);
+
+  useEffect(() => {
+    syncRef.current?.notifyLocalChange();
   }, [state]);
 
   const setCurrentUser = (user: User) => {
@@ -1260,6 +1308,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   return (
     <AppContext.Provider value={{
+      syncStatus,
       ...state,
       setCurrentUser,
       addUser,
@@ -1322,6 +1371,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       validateAndSendNutriPlan
     }}>
       {children}
+      <SyncBadge status={syncStatus} />
     </AppContext.Provider>
   );
 };
