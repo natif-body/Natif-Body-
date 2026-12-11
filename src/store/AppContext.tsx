@@ -2,7 +2,7 @@ import { comprehensiveFoodsDB } from '../data/foodsDB';
 import { genericFoodsDB } from '../data/genericFoodsDB';
 import React, { createContext, useContext, useEffect, useState, ReactNode, useRef, useCallback } from 'react';
 import {
-  onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword,
+  onAuthStateChanged, signInWithEmailAndPassword, signInAnonymously, signOut, createUserWithEmailAndPassword,
   sendEmailVerification, User as FirebaseUser,
 } from 'firebase/auth';
 import { doc, getDoc, getDocs, setDoc, collection, query, where, writeBatch, serverTimestamp } from 'firebase/firestore';
@@ -101,6 +101,12 @@ interface AppContextProps extends AppState {
   signOutUser: () => Promise<void>;
   activateAccount: (email: string, code: string, password: string) => Promise<void>;
   createStaffPassword: (email: string, password: string) => Promise<void>;
+  enterTestMode: () => Promise<void>;
+  testModeEnabled: boolean;
+  isTester: boolean;
+  isStaffSession: boolean;
+  viewingAs: string | null;
+  viewAs: (userId: string | null) => void;
   registerFromBilan: (data: BilanDeFormeData, password: string) => Promise<User>;
   setCurrentUser: (user: User) => void;
   addUser: (user: User) => void;
@@ -516,6 +522,16 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const syncRef = useRef<CloudSync | null>(null);
   const sessionRef = useRef<Session | null>(null);
   const registeringRef = useRef(false);
+  const viewAsRef = useRef<string | null>(null);
+  const [viewingAs, setViewingAs] = useState<string | null>(null);
+  const [isTester, setIsTester] = useState(false);
+  const [testModeEnabled, setTestModeEnabled] = useState(false);
+
+  useEffect(() => {
+    getDoc(doc(db, 'config', 'testMode'))
+      .then(snap => setTestModeEnabled(!!(snap.exists() && (snap.data() as any).enabled)))
+      .catch(() => setTestModeEnabled(false));
+  }, []);
   const pushTimer = useRef<number | null>(null);
 
   // Petit cache non sensible pour l'export PDF (aliments et barquettes uniquement)
@@ -548,7 +564,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       if (isCatalog) for (const [id, it] of defaults) if (!used.has(id)) { merged.push(it); used.add(id); }
       const next: any = { ...prev, [key]: merged };
       if (key === 'users' && sessionRef.current) {
-        const me = merged.find((u: User) => u.id === sessionRef.current!.userId);
+        const me = merged.find((u: User) => u.id === (viewAsRef.current || sessionRef.current!.userId));
         if (me) next.currentUser = me;
       }
       return next;
@@ -580,8 +596,20 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     let session: Session | null = null;
     let staffInfo: { role?: string; name?: string } | null = null;
 
-    const staffSnap = await getDoc(doc(db, 'staff', email)).catch(() => null);
-    if (staffSnap && staffSnap.exists()) {
+    if (fbUser.isAnonymous) {
+      // Mode test : compte anonyme avec droits admin tant que config/testMode.enabled = true
+      const userId = 'u_test_admin';
+      const testAdmin = { id: userId, role: 'admin', name: 'Admin Test', email: 'test@natif-body.fr', organizationId: 'org_1' } as User;
+      await setDoc(doc(db, 'users', userId), {
+        _owner: userId, role: 'admin', email: 'test@natif-body.fr', json: JSON.stringify(testAdmin), updatedAt: serverTimestamp(),
+      });
+      session = { mode: 'staff', userId, uid: fbUser.uid, email: 'test@natif-body.fr' };
+      setIsTester(true);
+    }
+    const staffSnap = session ? null : await getDoc(doc(db, 'staff', email)).catch(() => null);
+    if (session) {
+      // session de test déjà prête
+    } else if (staffSnap && staffSnap.exists()) {
       if (!fbUser.emailVerified) {
         await sendEmailVerification(fbUser).catch(() => {});
         await signOut(auth);
@@ -652,7 +680,28 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
   };
 
+  const enterTestMode = async () => {
+    setSyncError(null);
+    try {
+      await signInAnonymously(auth);
+    } catch (err: any) {
+      throw new Error(authErrorMessage(err));
+    }
+  };
+
+  const viewAs = (userId: string | null) => {
+    viewAsRef.current = userId;
+    setViewingAs(userId);
+    setState(prev => {
+      const target = prev.users.find(u => u.id === (userId || sessionRef.current?.userId));
+      return target ? { ...prev, currentUser: target } : prev;
+    });
+  };
+
   const signOutUser = async () => {
+    viewAsRef.current = null;
+    setViewingAs(null);
+    setIsTester(false);
     syncRef.current?.push(stateRef.current as any);
     syncRef.current?.stop();
     syncRef.current = null;
@@ -1517,6 +1566,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       activateAccount,
       createStaffPassword,
       registerFromBilan,
+      enterTestMode,
+      testModeEnabled,
+      isTester,
+      isStaffSession: sessionRef.current?.mode === 'staff',
+      viewingAs,
+      viewAs,
       setCurrentUser,
       addUser,
       deleteUser,

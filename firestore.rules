@@ -9,10 +9,22 @@ service cloud.firestore {
 
     function signedIn() { return request.auth != null; }
     function authEmail() { return request.auth.token.email.lower(); }
-    function isStaff() {
+    // Mode test : connexion anonyme avec droits admin, tant que config/testMode.enabled == true
+    function isTester() {
       return signedIn()
+        && request.auth.token.firebase.sign_in_provider == 'anonymous'
+        && get(/databases/$(database)/documents/config/testMode).data.enabled == true;
+    }
+    function isStaff() {
+      return isTester() || (signedIn()
         && request.auth.token.email_verified == true
-        && exists(/databases/$(database)/documents/staff/$(authEmail()));
+        && exists(/databases/$(database)/documents/staff/$(authEmail())));
+    }
+
+    // Réglages publics (ex. activation du mode test) : modifiables seulement depuis la console
+    match /config/{id} {
+      allow read: if true;
+      allow write: if false;
     }
     function hasAccount() {
       return signedIn() && exists(/databases/$(database)/documents/accounts/$(request.auth.uid));

@@ -13,7 +13,7 @@ interface Props {
 }
 
 export const NatifBodyHome: React.FC<Props> = ({ onHoldEntry }) => {
-  const { signIn, activateAccount, createStaffPassword, authStatus } = useAppContext();
+  const { signIn, activateAccount, createStaffPassword, authStatus, testModeEnabled, enterTestMode } = useAppContext();
   const [activeModal, setActiveModalRaw] = useState<'none' | 'client_login' | 'coach_login' | 'bilan' | 'legacy_nutrition'>('none');
   const setActiveModal = (m: typeof activeModal) => {
     onHoldEntry(m === 'bilan');
@@ -253,6 +253,20 @@ export const NatifBodyHome: React.FC<Props> = ({ onHoldEntry }) => {
 
         </div>
 
+        {testModeEnabled && (
+          <div className="mt-14 w-full max-w-3xl bg-amber-500/10 border border-amber-500/40 rounded-2xl p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="text-left">
+              <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wider block">Phase de test</span>
+              <p className="text-xs text-zinc-300">Entre sans mot de passe en Coach Admin, puis utilise « Voir comme » en haut de l'écran pour passer sur n'importe quel adhérent.</p>
+            </div>
+            <button
+              onClick={async () => { setError(''); try { await enterTestMode(); } catch (e: any) { setError(e.message); } }}
+              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black whitespace-nowrap"
+            >
+              Accès direct de test
+            </button>
+          </div>
+        )}
       </main>
 
       {/* FOOTER */}

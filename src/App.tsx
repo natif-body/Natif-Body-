@@ -30,7 +30,7 @@ import { MemberOnboardingFlow } from './components/onboarding/MemberOnboardingFl
 import { User } from './types';
 
 function AppContent() {
-  const { currentUser, users, updateUser, authStatus, signOutUser, syncError, clearSyncError } = useAppContext();
+  const { currentUser, users, updateUser, authStatus, signOutUser, syncError, clearSyncError, isStaffSession, viewingAs, viewAs, isTester } = useAppContext();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [holdEntry, setHoldEntry] = useState(false);
   const [currentApp, setCurrentApp] = useState<'natif_body' | 'nutricoaching'>('natif_body');
@@ -270,9 +270,48 @@ function AppContent() {
     }
   };
 
+  const switchView = (userId: string) => {
+    const target = users.find(u => u.id === userId);
+    if (!target) return;
+    setSelectedClientId(null);
+    setShowUnifiedOnboarding(false);
+    viewAs(userId);
+    enterApp(target);
+  };
+
+  const testBar = isStaffSession ? (
+    <div className="fixed top-0 inset-x-0 z-[90] bg-amber-500 text-zinc-950 text-xs font-bold px-3 py-1.5 flex flex-wrap items-center justify-center gap-2 shadow-lg">
+      {isTester && <span className="uppercase tracking-wider">Mode test</span>}
+      <span>{viewingAs ? `Tu vois l'espace de ${currentUser.name}` : 'Voir comme :'}</span>
+      <select
+        value={viewingAs || ''}
+        onChange={e => {
+          const id = e.target.value;
+          if (!id) {
+            viewAs(null);
+            setSelectedClientId(null);
+            setShowUnifiedOnboarding(false);
+            setCurrentApp('natif_body');
+            setActiveTab('coach_dashboard');
+            return;
+          }
+          switchView(id);
+        }}
+        className="bg-zinc-950 text-amber-300 rounded-md px-2 py-0.5 text-xs font-semibold max-w-[14rem]"
+      >
+        <option value="">{viewingAs ? '← Revenir à mon espace coach' : 'Choisir un adhérent…'}</option>
+        {users.filter(u => u.role === 'client').map(u => (
+          <option key={u.id} value={u.id}>{u.name}{u.email ? ` (${u.email})` : ''}</option>
+        ))}
+      </select>
+    </div>
+  ) : null;
+
   return (
     <>
       {errorBanner}
+      {testBar}
+      {testBar && <div className="h-8" />}
       <Layout 
         activeTab={selectedClient ? 'clients' : activeTab} 
         setActiveTab={(tab) => { 
