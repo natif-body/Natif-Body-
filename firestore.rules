@@ -82,34 +82,33 @@ service cloud.firestore {
       allow write: if isStaff();
     }
 
-    // Catalogues partagés
-    match /{col}/{docId} {
-      allow read: if signedIn()
-        && col in ['foods', 'prepMyMeals', 'supplements', 'exercises', 'workoutPrograms', 'mealPlans'];
-      allow write: if isStaff()
-        && col in ['foods', 'prepMyMeals', 'supplements', 'exercises', 'workoutPrograms', 'mealPlans'];
+    function isCatalog(col) {
+      return col in ['foods', 'prepMyMeals', 'supplements', 'exercises', 'workoutPrograms', 'mealPlans'];
     }
-    match /foods/{docId} {
-      allow create, update: if hasAccount() && request.resource.data._owner == '_catalog';
-    }
-    match /mealPlans/{docId} {
-      allow create, update: if hasAccount() && request.resource.data._owner == myUserId();
-      allow delete: if hasAccount() && resource.data._owner == myUserId();
+    function isOwned(col) {
+      return col in ['alerts', 'history', 'messages', 'changeRequests', 'notifications', 'licenses',
+        'subscriptions', 'checkIns', 'tracking', 'extras', 'activities', 'bloodTests', 'workoutLogs',
+        'personalRecords', 'sportsMessages', 'bilanRequests'];
     }
 
-    // Données privées de chaque adhérent
+    // Catalogues partagés (+ ajouts d'aliments et plans perso des adhérents)
+    // et données privées de chaque adhérent
     match /{col}/{docId} {
-      function owned() {
-        return col in ['alerts', 'history', 'messages', 'changeRequests', 'notifications', 'licenses',
-          'subscriptions', 'checkIns', 'tracking', 'extras', 'activities', 'bloodTests', 'workoutLogs',
-          'personalRecords', 'sportsMessages', 'bilanRequests'];
-      }
-      allow read: if owned() && (isStaff() || (hasAccount() && resource.data._owner == myUserId()));
-      allow create: if owned() && (isStaff()
-        || (hasAccount() && (request.resource.data._owner == myUserId() || col == 'notifications')));
-      allow update: if owned() && (isStaff()
-        || (hasAccount() && resource.data._owner == myUserId() && request.resource.data._owner == resource.data._owner));
-      allow delete: if owned() && (isStaff() || (hasAccount() && resource.data._owner == myUserId()));
+      allow read: if (isCatalog(col) && signedIn())
+        || (isOwned(col) && (isStaff() || (hasAccount() && resource.data._owner == myUserId())));
+      allow create: if (isCatalog(col) && isStaff())
+        || (col == 'foods' && hasAccount() && request.resource.data._owner == '_catalog')
+        || (col == 'mealPlans' && hasAccount() && request.resource.data._owner == myUserId())
+        || (isOwned(col) && (isStaff()
+            || (hasAccount() && (request.resource.data._owner == myUserId() || col == 'notifications'))));
+      allow update: if (isCatalog(col) && isStaff())
+        || (col == 'foods' && hasAccount() && request.resource.data._owner == '_catalog')
+        || (col == 'mealPlans' && hasAccount() && resource.data._owner == myUserId() && request.resource.data._owner == myUserId())
+        || (isOwned(col) && (isStaff()
+            || (hasAccount() && resource.data._owner == myUserId() && request.resource.data._owner == resource.data._owner)));
+      allow delete: if (isCatalog(col) && isStaff())
+        || (col == 'mealPlans' && hasAccount() && resource.data._owner == myUserId())
+        || (isOwned(col) && (isStaff() || (hasAccount() && resource.data._owner == myUserId())));
     }
   }
 }
