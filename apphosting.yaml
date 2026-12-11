@@ -1,0 +1,18 @@
+# Configuration Firebase App Hosting (déploiement automatique à chaque push sur main)
+runConfig:
+  minInstances: 0
+  maxInstances: 2
+  concurrency: 80
+  cpu: 1
+  memoryMiB: 512
+
+env:
+  - variable: NODE_ENV
+    value: production
+    availability:
+      - RUNTIME
+  # Clé de l'API Gemini, stockée dans Cloud Secret Manager (jamais dans le code)
+  - variable: GEMINI_API_KEY
+    secret: GEMINI_API_KEY
+    availability:
+      - RUNTIME

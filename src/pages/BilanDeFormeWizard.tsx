@@ -15,8 +15,11 @@ interface Props {
 }
 
 export const BilanDeFormeWizard: React.FC<Props> = ({ onComplete, onCancel, onDirectLogin }) => {
-  const { addBilanRequest } = useAppContext();
+  const { registerFromBilan } = useAppContext();
   const [step, setStep] = useState(1);
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const totalSteps = 17;
 
   // --- State for all steps ---
@@ -182,7 +185,7 @@ export const BilanDeFormeWizard: React.FC<Props> = ({ onComplete, onCancel, onDi
       case 13: return Object.values(disponibilites).some((creneaux: any) => Array.isArray(creneaux) && creneaux.length > 0);
       case 14: return encouragement.trim().length > 0;
       case 15: return demarrage !== '';
-      case 16: return prenom.trim().length > 0 && telephone.trim().length > 0 && email.includes('@');
+      case 16: return prenom.trim().length > 0 && telephone.trim().length > 0 && email.includes('@') && password.length >= 6;
       case 17: return true;
       default: return true;
     }
@@ -210,7 +213,7 @@ export const BilanDeFormeWizard: React.FC<Props> = ({ onComplete, onCancel, onDi
     }
   };
 
-  const handleSubmitBilan = () => {
+  const handleSubmitBilan = async () => {
     let computedAge: number | undefined = undefined;
     if (dateNaissance) {
       const dob = new Date(dateNaissance);
@@ -263,9 +266,17 @@ export const BilanDeFormeWizard: React.FC<Props> = ({ onComplete, onCancel, onDi
       adressePostale
     };
 
-    const { user } = addBilanRequest(data);
-    setCreatedAccount(user);
-    setIsSubmitted(true);
+    setSubmitting(true);
+    setSubmitError('');
+    try {
+      const user = await registerFromBilan(data, password);
+      setCreatedAccount(user);
+      setIsSubmitted(true);
+    } catch (err: any) {
+      setSubmitError(err.message || "L'envoi a échoué, réessaie.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const getProgress = () => {
@@ -290,7 +301,7 @@ export const BilanDeFormeWizard: React.FC<Props> = ({ onComplete, onCancel, onDi
           </div>
 
           <p className="text-zinc-300 text-sm sm:text-base leading-relaxed">
-            Merci <strong>{prenom}</strong> ! Ton bilan de forme a bien été transmis à ton coach <strong>Natif Body</strong>. Ton espace personnel vient d'être créé et tes identifiants de connexion ont été envoyés par e-mail à <strong className="text-white">{createdAccount?.email || email}</strong>.
+            Merci <strong>{prenom}</strong> ! Ton bilan de forme a bien été transmis à ton coach <strong>Natif Body</strong>. Ton espace personnel vient d'être créé : connecte-toi avec <strong className="text-white">{createdAccount?.email || email}</strong> et le mot de passe que tu as choisi.
           </p>
 
           {createdAccount && (
@@ -301,7 +312,7 @@ export const BilanDeFormeWizard: React.FC<Props> = ({ onComplete, onCancel, onDi
               </div>
               <div className="text-xs font-mono text-zinc-200 space-y-1.5 pt-1">
                 <p><span className="text-zinc-500">Identifiant :</span> <strong className="text-white">{createdAccount.email}</strong></p>
-                <p><span className="text-zinc-500">Code PIN :</span> <strong className="text-emerald-400 text-base tracking-widest">{createdAccount.pin}</strong></p>
+                <p><span className="text-zinc-500">Mot de passe :</span> <strong className="text-emerald-400">celui que tu viens de choisir</strong></p>
               </div>
             </div>
           )}
@@ -901,6 +912,18 @@ export const BilanDeFormeWizard: React.FC<Props> = ({ onComplete, onCancel, onDi
                 </div>
 
                 <div>
+                  <label className="text-xs font-bold text-zinc-400 uppercase tracking-wider block mb-1">Choisis ton mot de passe * <span className="normal-case font-medium text-zinc-500">(6 caractères minimum, pour te connecter à ton espace)</span></label>
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={e => setPassword(e.target.value)}
+                    placeholder="••••••"
+                    className="w-full bg-zinc-900/60 border border-zinc-800 rounded-xl px-4 py-3 text-sm font-medium text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
                   <label className="text-xs font-bold text-zinc-400 uppercase tracking-wider block mb-1.5">Activité physique au quotidien</label>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {[
@@ -1064,14 +1087,17 @@ export const BilanDeFormeWizard: React.FC<Props> = ({ onComplete, onCancel, onDi
 
         {/* BOTTOM NAVIGATION */}
         <div className="pt-4 shrink-0 mt-auto">
+          {submitError && (
+            <p className="w-full max-w-2xl mx-auto mb-3 text-sm text-red-400 bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3">{submitError}</p>
+          )}
           <button 
             onClick={handleNext} 
-            disabled={!validateStep()}
+            disabled={!validateStep() || submitting}
             className="w-full max-w-2xl mx-auto flex items-center justify-center bg-emerald-600 hover:bg-emerald-500 text-white text-lg font-bold py-4 rounded-2xl transition-all shadow-[0_0_20px_rgba(16,185,129,0.3)] disabled:opacity-40 disabled:shadow-none disabled:cursor-not-allowed"
           >
             {step === totalSteps ? (
               <>
-                <span>Envoyer mon bilan de forme</span>
+                <span>{submitting ? 'Envoi en cours…' : 'Envoyer mon bilan de forme'}</span>
                 <Send className="w-5 h-5 ml-2" />
               </>
             ) : (

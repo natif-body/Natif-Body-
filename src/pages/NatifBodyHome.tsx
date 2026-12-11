@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { useAppContext } from '../store/AppContext';
 import { User } from '../types';
-import { mockUsers } from '../data/defaultData';
 import { 
   Dumbbell, ClipboardCheck, ShieldCheck, LogIn, ArrowRight, 
   Sparkles, CheckCircle2, ChevronRight, UserCheck, Key, Lock, AlertCircle
@@ -10,65 +9,62 @@ import { BilanDeFormeWizard } from './BilanDeFormeWizard';
 import { SignupWizard } from './SignupWizard';
 
 interface Props {
-  onLogin: (user: User) => void;
+  onHoldEntry: (hold: boolean) => void;
 }
 
-export const NatifBodyHome: React.FC<Props> = ({ onLogin }) => {
-  const { users, setCurrentUser } = useAppContext();
-  const [activeModal, setActiveModal] = useState<'none' | 'client_login' | 'coach_login' | 'bilan' | 'legacy_nutrition'>('none');
+export const NatifBodyHome: React.FC<Props> = ({ onHoldEntry }) => {
+  const { signIn, activateAccount, authStatus } = useAppContext();
+  const [activeModal, setActiveModalRaw] = useState<'none' | 'client_login' | 'coach_login' | 'bilan' | 'legacy_nutrition'>('none');
+  const setActiveModal = (m: typeof activeModal) => {
+    onHoldEntry(m === 'bilan');
+    setActivationMode(false);
+    setActiveModalRaw(m);
+  };
+  const onLogin = (_u?: User) => {};
   
   // Login form state
   const [identifier, setIdentifier] = useState('');
   const [secretCode, setSecretCode] = useState('');
+  const [activationCode, setActivationCode] = useState('');
+  const [activationMode, setActivationMode] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const handleClientLogin = (e: React.FormEvent) => {
+  const statusMessage =
+    authStatus === 'unverified'
+      ? "Vérifie d'abord ton adresse e-mail : on vient de t'envoyer un lien. Clique dessus puis reconnecte-toi."
+      : authStatus === 'no_account'
+        ? "Ce compte n'est relié à aucune fiche adhérent. Si ton coach t'a donné un code d'activation, utilise « Première connexion »."
+        : '';
+
+  const handleClientLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    const cleanId = identifier.trim().toLowerCase();
-    const cleanCode = secretCode.trim();
-    
-    const user = users.find(u => 
-      u.email.toLowerCase() === cleanId || 
-      u.name.toLowerCase() === cleanId ||
-      (!cleanId.includes('@') && u.name.toLowerCase().startsWith(cleanId))
-    );
-
-    if (!user) {
-      setError('Adhérent introuvable. Vérifiez votre nom ou adresse e-mail.');
-      return;
-    }
-
-    // Client checks PIN or generic test password
-    if (user.pin === cleanCode || cleanCode === 'password' || cleanCode === '1234') {
-      setCurrentUser(user);
-      onLogin(user);
-    } else {
-      setError('Code PIN erroné. Veuillez saisir le code PIN fourni à l’inscription.');
+    setBusy(true);
+    try {
+      if (activationMode) {
+        if (secretCode.trim().length < 6) throw new Error('Choisis un mot de passe d’au moins 6 caractères.');
+        await activateAccount(identifier, activationCode, secretCode.trim());
+      } else {
+        await signIn(identifier, secretCode);
+      }
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleCoachLogin = (e: React.FormEvent) => {
+  const handleCoachLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-
-    const coachOrAdmin = users.find(u => 
-      (u.role === 'admin' || u.role === 'coach') &&
-      (u.email.toLowerCase() === identifier.toLowerCase() || 
-       u.name.toLowerCase() === identifier.toLowerCase() ||
-       (!identifier.includes('@') && u.name.toLowerCase().startsWith(identifier.toLowerCase())))
-    ) || users.find(u => u.role === 'admin');
-
-    if (!coachOrAdmin) {
-      setError('Compte coach ou administrateur introuvable.');
-      return;
-    }
-
-    if (secretCode === 'password' || secretCode === 'admin' || secretCode.length >= 4) {
-      setCurrentUser(coachOrAdmin);
-      onLogin(coachOrAdmin);
-    } else {
-      setError('Mot de passe coach / admin erroné. (Astuce: password)');
+    setBusy(true);
+    try {
+      await signIn(identifier, secretCode);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -77,10 +73,9 @@ export const NatifBodyHome: React.FC<Props> = ({ onLogin }) => {
       <BilanDeFormeWizard 
         onComplete={() => setActiveModal('none')} 
         onCancel={() => setActiveModal('none')}
-        onDirectLogin={(user) => {
-          setActiveModal('none');
-          setCurrentUser(user);
-          onLogin(user);
+        onDirectLogin={() => {
+          // la session est déjà ouverte : on laisse l'app entrer dans l'espace adhérent
+          onHoldEntry(false);
         }}
       />
     );
@@ -89,7 +84,7 @@ export const NatifBodyHome: React.FC<Props> = ({ onLogin }) => {
   if (activeModal === 'legacy_nutrition') {
     return (
       <SignupWizard 
-        onComplete={(u) => { setCurrentUser(u); onLogin(u); }} 
+ onComplete={() => {}} 
         onCancel={() => setActiveModal('none')} 
       />
     );
@@ -253,41 +248,6 @@ export const NatifBodyHome: React.FC<Props> = ({ onLogin }) => {
 
         </div>
 
-        {/* QUICK TEST SWITCHER (To facilitate immediate evaluation) */}
-        <div className="mt-14 w-full max-w-3xl bg-zinc-900/40 border border-zinc-800/80 rounded-2xl p-5">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="text-left">
-              <span className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider block">Accès direct de test</span>
-              <p className="text-xs text-zinc-400">Passez instantanément d'un profil à un autre pour essayer l'application :</p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                onClick={() => {
-                  const admin = users.find(u => u.role === 'admin') || mockUsers.find(u => u.role === 'admin');
-                  if (admin) { setCurrentUser(admin); onLogin(admin); }
-                }}
-                className="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-500/30 text-xs font-bold transition-all"
-              >
-                Coach Admin (Thomas)
-              </button>
-
-              {users.filter(u => u.role === 'client').map(client => (
-                <button
-                  key={client.id}
-                  onClick={() => {
-                    setCurrentUser(client);
-                    onLogin(client);
-                  }}
-                  className="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 text-xs font-semibold transition-all"
-                >
-                  Adhérent ({client.name})
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
       </main>
 
       {/* FOOTER */}
@@ -310,51 +270,77 @@ export const NatifBodyHome: React.FC<Props> = ({ onLogin }) => {
               <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center mx-auto mb-3">
                 <LogIn className="w-6 h-6" />
               </div>
-              <h3 className="text-2xl font-black text-white">Connexion Adhérent</h3>
-              <p className="text-xs text-zinc-400 mt-1">Saisissez votre prénom ou email et votre code PIN</p>
+              <h3 className="text-2xl font-black text-white">{activationMode ? 'Première connexion' : 'Connexion Adhérent'}</h3>
+              <p className="text-xs text-zinc-400 mt-1">{activationMode ? "Saisis ton e-mail, le code d'activation donné par ton coach, puis choisis ton mot de passe" : 'Saisis ton e-mail et ton mot de passe'}</p>
             </div>
 
             <form onSubmit={handleClientLogin} className="space-y-4">
               <div>
                 <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-1">
-                  Prénom ou Email
+                  Email
                 </label>
                 <input
-                  type="text"
+                  type="email"
+                  autoComplete="email"
                   required
                   value={identifier}
                   onChange={e => setIdentifier(e.target.value)}
-                  placeholder="Ex: Victor ou victor@example.com"
+                  placeholder="ton.email@exemple.fr"
                   className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-emerald-500"
                 />
               </div>
 
               <div>
+                {activationMode && (
+                  <div className="mb-4">
+                    <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-1">
+                      Code d'activation
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={activationCode}
+                      onChange={e => setActivationCode(e.target.value.toUpperCase())}
+                      placeholder="Ex : K7M2QX9P"
+                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white tracking-widest font-mono focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                )}
                 <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-1">
-                  Code PIN (ou mot de passe)
+                  {activationMode ? 'Choisis ton mot de passe' : 'Mot de passe'}
                 </label>
                 <input
                   type="password"
+                  autoComplete={activationMode ? 'new-password' : 'current-password'}
                   required
+                  minLength={6}
                   value={secretCode}
                   onChange={e => setSecretCode(e.target.value)}
-                  placeholder="•••• (par ex: 1234)"
+                  placeholder="••••••"
                   className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-emerald-500"
                 />
               </div>
 
-              {error && (
+              {(error || statusMessage) && (
                 <div className="flex items-center gap-2 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs">
                   <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                  <span>{error}</span>
+                  <span>{error || statusMessage}</span>
                 </div>
               )}
 
               <button
                 type="submit"
-                className="w-full py-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition-all shadow-lg shadow-emerald-600/20 mt-2"
+                disabled={busy}
+                className="w-full py-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold text-sm transition-all shadow-lg shadow-emerald-600/20 mt-2"
               >
-                Se connecter
+                {busy ? 'Connexion…' : activationMode ? 'Activer mon compte' : 'Se connecter'}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setError(''); setActivationMode(!activationMode); }}
+                className="w-full text-xs font-semibold text-zinc-400 hover:text-emerald-400"
+              >
+                {activationMode ? "J'ai déjà un mot de passe" : "Première connexion avec un code d'activation ?"}
               </button>
             </form>
 
@@ -394,14 +380,15 @@ export const NatifBodyHome: React.FC<Props> = ({ onLogin }) => {
             <form onSubmit={handleCoachLogin} className="space-y-4">
               <div>
                 <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-1">
-                  Identifiant Coach ou Email
+                  Email
                 </label>
                 <input
-                  type="text"
+                  type="email"
+                  autoComplete="email"
                   required
                   value={identifier}
                   onChange={e => setIdentifier(e.target.value)}
-                  placeholder="Ex: Thomas ou admin@natifbody.fr"
+                  placeholder="ton.email@natif-body.fr"
                   className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-emerald-500"
                 />
               </div>
@@ -415,15 +402,15 @@ export const NatifBodyHome: React.FC<Props> = ({ onLogin }) => {
                   required
                   value={secretCode}
                   onChange={e => setSecretCode(e.target.value)}
-                  placeholder="•••• (Astuce: password)"
+                  placeholder="••••••"
                   className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-emerald-500"
                 />
               </div>
 
-              {error && (
+              {(error || statusMessage) && (
                 <div className="flex items-center gap-2 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs">
                   <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                  <span>{error}</span>
+                  <span>{error || statusMessage}</span>
                 </div>
               )}
 
@@ -431,22 +418,10 @@ export const NatifBodyHome: React.FC<Props> = ({ onLogin }) => {
                 type="submit"
                 className="w-full py-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition-all shadow-lg shadow-emerald-600/20 mt-2"
               >
-                Accéder au panneau d'administration
+                {busy ? 'Connexion…' : "Accéder au panneau d'administration"}
               </button>
             </form>
 
-            <div className="mt-6 pt-4 border-t border-zinc-800 text-center">
-              <button
-                type="button"
-                onClick={() => {
-                  const admin = users.find(u => u.role === 'admin') || mockUsers.find(u => u.role === 'admin');
-                  if (admin) { setCurrentUser(admin); onLogin(admin); }
-                }}
-                className="text-xs text-zinc-400 hover:text-emerald-400 font-semibold"
-              >
-                Connexion directe 1-clic (Compte Coach Démo)
-              </button>
-            </div>
           </div>
         </div>
       )}

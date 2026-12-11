@@ -1,0 +1,115 @@
+rules_version = '2';
+
+// Règles de sécurité NutriCoaching / Natif Body
+// - Staff (coachs, admin) : e-mail listé dans la collection `staff` ET e-mail vérifié -> accès complet.
+// - Adhérent : compte relié à sa fiche via `accounts/{uid}` -> accès à ses propres données uniquement.
+// - Catalogues (aliments, exercices, programmes…) : lisibles par tout compte connecté.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function authEmail() { return request.auth.token.email.lower(); }
+    function isStaff() {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/staff/$(authEmail()));
+    }
+    function hasAccount() {
+      return signedIn() && exists(/databases/$(database)/documents/accounts/$(request.auth.uid));
+    }
+    function myUserId() {
+      return get(/databases/$(database)/documents/accounts/$(request.auth.uid)).data.userId;
+    }
+
+    // Liste du staff : gérée uniquement depuis la console Firebase.
+    match /staff/{email} {
+      allow read: if signedIn() && (authEmail() == email || isStaff());
+      allow write: if false;
+    }
+
+    // Fiches adhérents / coachs
+    match /users/{userId} {
+      allow read: if isStaff() || (hasAccount() && myUserId() == userId);
+      allow create: if isStaff()
+        || (signedIn()
+            && request.resource.data.role == 'client'
+            && request.resource.data.email == authEmail()
+            && !('pin' in request.resource.data)
+            && getAfter(/databases/$(database)/documents/accounts/$(request.auth.uid)).data.userId == userId);
+      allow update: if isStaff()
+        || (hasAccount() && myUserId() == userId
+            && request.resource.data.role == resource.data.role
+            && request.resource.data.email == resource.data.email
+            && request.resource.data.get('pin', null) == resource.data.get('pin', null)
+            && request.resource.data._owner == userId);
+      allow delete: if isStaff();
+    }
+
+    // Lien compte de connexion -> fiche adhérent
+    match /accounts/{uid} {
+      allow read: if isStaff() || (signedIn() && request.auth.uid == uid);
+      allow create: if isStaff() || (
+        signedIn() && request.auth.uid == uid
+        && !exists(/databases/$(database)/documents/claims/$(request.resource.data.userId))
+        && getAfter(/databases/$(database)/documents/claims/$(request.resource.data.userId)).data.uid == uid
+        && (
+          // a) Inscription via le bilan de forme : la fiche est créée dans le même envoi
+          (request.resource.data.keys().hasOnly(['userId', 'self'])
+            && !exists(/databases/$(database)/documents/users/$(request.resource.data.userId))
+            && getAfter(/databases/$(database)/documents/users/$(request.resource.data.userId)).data.email == authEmail())
+          ||
+          // b) Activation d'une fiche créée par un coach, avec le code d'activation
+          (request.resource.data.keys().hasOnly(['userId', 'code'])
+            && get(/databases/$(database)/documents/activation/$(request.resource.data.code)).data.userId == request.resource.data.userId
+            && get(/databases/$(database)/documents/activation/$(request.resource.data.code)).data.email == authEmail())
+        )
+      );
+      allow update, delete: if isStaff();
+    }
+
+    // Une fiche ne peut être reliée qu'à un seul compte
+    match /claims/{userId} {
+      allow read: if isStaff();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid']);
+      allow update, delete: if isStaff();
+    }
+
+    // Codes d'activation (créés par le staff, lus seulement par la personne concernée)
+    match /activation/{code} {
+      allow get: if isStaff() || (signedIn() && resource.data.email == authEmail());
+      allow list: if isStaff();
+      allow write: if isStaff();
+    }
+
+    // Catalogues partagés
+    match /{col}/{docId} {
+      allow read: if signedIn()
+        && col in ['foods', 'prepMyMeals', 'supplements', 'exercises', 'workoutPrograms', 'mealPlans'];
+      allow write: if isStaff()
+        && col in ['foods', 'prepMyMeals', 'supplements', 'exercises', 'workoutPrograms', 'mealPlans'];
+    }
+    match /foods/{docId} {
+      allow create, update: if hasAccount() && request.resource.data._owner == '_catalog';
+    }
+    match /mealPlans/{docId} {
+      allow create, update: if hasAccount() && request.resource.data._owner == myUserId();
+      allow delete: if hasAccount() && resource.data._owner == myUserId();
+    }
+
+    // Données privées de chaque adhérent
+    match /{col}/{docId} {
+      function owned() {
+        return col in ['alerts', 'history', 'messages', 'changeRequests', 'notifications', 'licenses',
+          'subscriptions', 'checkIns', 'tracking', 'extras', 'activities', 'bloodTests', 'workoutLogs',
+          'personalRecords', 'sportsMessages', 'bilanRequests'];
+      }
+      allow read: if owned() && (isStaff() || (hasAccount() && resource.data._owner == myUserId()));
+      allow create: if owned() && (isStaff()
+        || (hasAccount() && (request.resource.data._owner == myUserId() || col == 'notifications')));
+      allow update: if owned() && (isStaff()
+        || (hasAccount() && resource.data._owner == myUserId() && request.resource.data._owner == resource.data._owner));
+      allow delete: if owned() && (isStaff() || (hasAccount() && resource.data._owner == myUserId()));
+    }
+  }
+}

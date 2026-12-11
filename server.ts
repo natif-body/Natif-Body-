@@ -2,6 +2,11 @@ import express from 'express';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
+import { initializeApp as initAdmin, getApps } from 'firebase-admin/app';
+import { getAuth as getAdminAuth } from 'firebase-admin/auth';
+
+// Vérification des jetons Firebase : seules les personnes connectées à l'app peuvent appeler l'IA.
+if (!getApps().length) initAdmin({ projectId: 'natif-nutricoaching' });
 
 let ai: GoogleGenAI | null = null;
 
@@ -18,9 +23,23 @@ function getAI() {
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
 
   app.use(express.json({ limit: '50mb' }));
+
+  app.use('/api', async (req, res, next) => {
+    if (req.path === '/health') return next();
+    if (process.env.NODE_ENV !== 'production' && process.env.REQUIRE_AUTH !== 'true') return next();
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+    if (!token) return res.status(401).json({ error: 'Connexion requise.' });
+    try {
+      await getAdminAuth().verifyIdToken(token);
+      next();
+    } catch {
+      res.status(401).json({ error: 'Session expirée, reconnecte-toi.' });
+    }
+  });
 
   // Health check endpoint
   app.get('/api/health', (req, res) => {

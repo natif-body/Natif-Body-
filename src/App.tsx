@@ -30,8 +30,9 @@ import { MemberOnboardingFlow } from './components/onboarding/MemberOnboardingFl
 import { User } from './types';
 
 function AppContent() {
-  const { currentUser, users, updateUser } = useAppContext();
+  const { currentUser, users, updateUser, authStatus, signOutUser, syncError, clearSyncError } = useAppContext();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [holdEntry, setHoldEntry] = useState(false);
   const [currentApp, setCurrentApp] = useState<'natif_body' | 'nutricoaching'>('natif_body');
   const [activeTab, setActiveTab] = useState('sport_dashboard');
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
@@ -65,10 +66,7 @@ function AppContent() {
     };
   }, []);
 
-  if (!isAuthenticated) {
-    return (
-      <NatifBodyHome 
-        onLogin={(user) => {
+  const enterApp = (user: User) => {
           setIsAuthenticated(true);
           setCurrentApp('natif_body');
           if (user.role === 'admin' || user.role === 'coach') {
@@ -95,8 +93,42 @@ function AppContent() {
               setActiveTab('sport_dashboard');
             }
           }
-        }} 
-      />
+        };
+
+  // Entrée automatique dans l'app dès que la session Firebase est prête (connexion ou rechargement de page)
+  React.useEffect(() => {
+    if (authStatus === 'ready' && !isAuthenticated && !holdEntry && currentUser.id !== 'guest') {
+      enterApp(currentUser);
+    }
+    if ((authStatus === 'signed_out' || authStatus === 'unverified' || authStatus === 'no_account') && isAuthenticated) {
+      setIsAuthenticated(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authStatus, holdEntry, currentUser.id, isAuthenticated]);
+
+  const errorBanner = syncError ? (
+    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[100] max-w-md w-[calc(100%-2rem)] bg-red-950/95 border border-red-500/40 text-red-200 text-sm rounded-xl px-4 py-3 shadow-2xl flex items-start gap-3">
+      <span className="flex-1">{syncError}</span>
+      <button onClick={clearSyncError} className="text-red-300 hover:text-white font-bold">✕</button>
+    </div>
+  ) : null;
+
+  if (!isAuthenticated && !holdEntry && (authStatus === 'loading' || authStatus === 'syncing' || authStatus === 'ready')) {
+    return (
+      <div className="min-h-screen bg-zinc-950 flex flex-col items-center justify-center gap-4 text-zinc-400 font-sans">
+        <div className="w-10 h-10 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+        <p className="text-sm">Chargement de ton espace…</p>
+        {errorBanner}
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <>
+        <NatifBodyHome onHoldEntry={setHoldEntry} />
+        {errorBanner}
+      </>
     );
   }
 
@@ -240,6 +272,7 @@ function AppContent() {
 
   return (
     <>
+      {errorBanner}
       <Layout 
         activeTab={selectedClient ? 'clients' : activeTab} 
         setActiveTab={(tab) => { 
@@ -251,6 +284,8 @@ function AppContent() {
         onLogout={() => {
           setIsAuthenticated(false);
           setCurrentApp('natif_body');
+          setSelectedClientId(null);
+          signOutUser();
         }}
       >
         {renderContent()}

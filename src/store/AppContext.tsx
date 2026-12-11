@@ -1,6 +1,13 @@
 import { comprehensiveFoodsDB } from '../data/foodsDB';
 import { genericFoodsDB } from '../data/genericFoodsDB';
-import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useState, ReactNode, useRef, useCallback } from 'react';
+import {
+  onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword,
+  sendEmailVerification, User as FirebaseUser,
+} from 'firebase/auth';
+import { doc, getDoc, getDocs, setDoc, collection, query, where, writeBatch, serverTimestamp } from 'firebase/firestore';
+import { auth, db } from '../lib/firebase';
+import { CloudSync, Session, SyncKey, CATALOG_KEYS, docIdOf, generateActivationCode } from '../lib/cloudSync';
 import { 
   Food, 
   PrepMyMeal, 
@@ -87,6 +94,13 @@ interface AppState {
 }
 
 interface AppContextProps extends AppState {
+  authStatus: AuthStatus;
+  syncError: string | null;
+  clearSyncError: () => void;
+  signIn: (email: string, password: string) => Promise<void>;
+  signOutUser: () => Promise<void>;
+  activateAccount: (email: string, code: string, password: string) => Promise<void>;
+  registerFromBilan: (data: BilanDeFormeData, password: string) => Promise<User>;
   setCurrentUser: (user: User) => void;
   addUser: (user: User) => void;
   deleteUser: (id: string) => void;
@@ -148,11 +162,71 @@ interface AppContextProps extends AppState {
   validateAndSendNutriPlan: (userId: string) => void;
 }
 
+export type AuthStatus = 'loading' | 'signed_out' | 'syncing' | 'ready' | 'unverified' | 'no_account';
+
+export const GUEST_USER: User = { id: 'guest', role: 'client', name: '', email: '' } as User;
+
+function authErrorMessage(err: any): string {
+  const code = err?.code || '';
+  if (code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found'))
+    return 'E-mail ou mot de passe incorrect.';
+  if (code.includes('email-already-in-use'))
+    return 'Un compte existe déjà avec cet e-mail. Connecte-toi avec ton mot de passe.';
+  if (code.includes('weak-password')) return 'Le mot de passe doit contenir au moins 6 caractères.';
+  if (code.includes('invalid-email')) return "L'adresse e-mail n'est pas valide.";
+  if (code.includes('too-many-requests')) return 'Trop de tentatives. Réessaie dans quelques minutes.';
+  if (code.includes('network')) return 'Pas de connexion internet.';
+  return err?.message || 'Erreur de connexion.';
+}
+
+function buildBilanObjects(data: BilanDeFormeData): { newUser: User; newRequest: BilanDeFormeRequest } {
+  const ts = Date.now();
+  const newId = `bilan_req_${ts}`;
+  const newUserId = `u_member_${ts}`;
+  const now = new Date();
+  const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const fullName = `${data.prenom} ${data.nom}`.trim() || 'Nouvel Adhérent';
+  const memberEmail = (data.email || '').trim().toLowerCase();
+
+  const newUser: User = {
+    id: newUserId,
+    role: 'client',
+    name: fullName,
+    email: memberEmail,
+    phone: data.telephone,
+    profession: data.profession,
+    postalAddress: data.adressePostale,
+    createdAt: dateStr,
+    status: 'pending',
+    hasNatifBody: true,
+    hasNatifTraining: true,
+    hasNutriCoaching: true,
+    hasNatifFood: true,
+    bilanDeForme: { ...data, date: dateStr },
+    sportQuestionnaireStatus: 'a_completer',
+    nutritionQuestionnaireStatus: 'a_completer',
+    sportProgramStatus: 'a_preparer',
+    assignedProgramId: undefined,
+    painAlert: !data.aucuneContrainte && data.contraintesPhysiquesDetails ? data.contraintesPhysiquesDetails : undefined
+  };
+
+  const newRequest: BilanDeFormeRequest = {
+    id: newId,
+    createdAt: dateStr,
+    status: 'valide',
+    data: { ...data, date: dateStr },
+    notesInternes: [`Compte créé par l'adhérent à l'envoi du bilan (identifiant : ${memberEmail}).`],
+    createdUserId: newUserId,
+    createdUserEmail: memberEmail
+  };
+  return { newUser, newRequest };
+}
+
 const AppContext = createContext<AppContextProps | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [state, setState] = useState<AppState>(() => {
-    const saved = localStorage.getItem('nutrition_app_state');
+    const saved: string | null = null; // Les données viennent désormais de Firestore (voir CloudSync)
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
@@ -367,24 +441,19 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       }
     }
 
-    const defaultInitUsers = mockUsers.map(u => ({
-      ...u,
-      hasNutriCoaching: true,
-      hasNatifBody: true,
-      assignedProgramId: u.role === 'client' ? 'prog_fullbody_sante' : undefined
-    }));
+    const defaultInitUsers: User[] = [];
 
     return {
-      currentUser: defaultInitUsers[2],
+      currentUser: GUEST_USER,
       users: defaultInitUsers,
-      alerts: mockAlerts,
-      history: mockHistory,
-      messages: mockMessages,
-      changeRequests: mockChangeRequests,
-      notifications: mockNotifications,
-      licenses: mockLicenses,
-      subscriptions: mockSubscriptions,
-      checkIns: mockCheckIns,
+      alerts: [],
+      history: [],
+      messages: [],
+      changeRequests: [],
+      notifications: [],
+      licenses: [],
+      subscriptions: [],
+      checkIns: [],
       settings: defaultSettings,
       foods: (function() {
         const foodMap = new Map<string, Food>();
@@ -425,16 +494,229 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           level: p.level || 'Intermédiaire'
         };
       }),
-      workoutLogs: mockWorkoutLogs,
-      personalRecords: mockPersonalRecords,
-      sportsMessages: mockSportsMessages,
-      bilanRequests: mockPendingBilanRequests,
+      workoutLogs: [],
+      personalRecords: [],
+      sportsMessages: [],
+      bilanRequests: [],
     };
   });
 
+  // ---------------------------------------------------------------------------
+  // FIREBASE : connexion + synchronisation temps réel
+  // ---------------------------------------------------------------------------
+  const [authStatus, setAuthStatus] = useState<AuthStatus>('loading');
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const defaultsRef = useRef<Record<string, any[]>>({
+    foods: state.foods, prepMyMeals: state.prepMyMeals, supplements: state.supplements,
+    exercises: state.exercises, workoutPrograms: state.workoutPrograms, mealPlans: state.mealPlans,
+  });
+  const syncRef = useRef<CloudSync | null>(null);
+  const sessionRef = useRef<Session | null>(null);
+  const registeringRef = useRef(false);
+  const pushTimer = useRef<number | null>(null);
+
+  // Petit cache non sensible pour l'export PDF (aliments et barquettes uniquement)
   useEffect(() => {
-    localStorage.setItem('nutrition_app_state', JSON.stringify(state));
+    try {
+      localStorage.setItem('nutrition_app_state', JSON.stringify({ foods: state.foods, prepMyMeals: state.prepMyMeals }));
+    } catch { /* quota */ }
+  }, [state.foods, state.prepMyMeals]);
+
+  const applyRemote = useCallback((key: SyncKey, remoteItems: any[]) => {
+    const engine = syncRef.current;
+    if (!engine) return;
+    engine.push(stateRef.current as any); // on envoie d'abord les modifications locales en attente
+    setState(prev => {
+      const local: any[] = (prev as any)[key] || [];
+      const pending = engine.pendingIds(key);
+      const remoteById = new Map<string, any>(remoteItems.map(it => [docIdOf(key, it), it] as [string, any]));
+      const isCatalog = (CATALOG_KEYS as readonly string[]).includes(key);
+      const defaults = new Map<string, any>((defaultsRef.current[key] || []).map(it => [docIdOf(key, it), it] as [string, any]));
+      const merged: any[] = [];
+      const used = new Set<string>();
+      for (const it of local) {
+        const id = docIdOf(key, it);
+        if (used.has(id)) continue;
+        if (pending.has(id)) { merged.push(it); used.add(id); continue; }
+        if (remoteById.has(id)) { merged.push(remoteById.get(id)); used.add(id); continue; }
+        if (isCatalog && defaults.has(id)) { merged.push(defaults.get(id)); used.add(id); continue; }
+      }
+      for (const [id, it] of remoteById) if (!used.has(id)) { merged.push(it); used.add(id); }
+      if (isCatalog) for (const [id, it] of defaults) if (!used.has(id)) { merged.push(it); used.add(id); }
+      const next: any = { ...prev, [key]: merged };
+      if (key === 'users' && sessionRef.current) {
+        const me = merged.find((u: User) => u.id === sessionRef.current!.userId);
+        if (me) next.currentUser = me;
+      }
+      return next;
+    });
+  }, []);
+
+  // Envoi des modifications locales vers Firestore (regroupées toutes les 300 ms)
+  useEffect(() => {
+    if (!syncRef.current) return;
+    if (pushTimer.current) window.clearTimeout(pushTimer.current);
+    pushTimer.current = window.setTimeout(() => syncRef.current?.push(stateRef.current as any), 300);
   }, [state]);
+
+  const resetLocalData = useCallback(() => {
+    setState(prev => ({
+      ...prev,
+      currentUser: GUEST_USER,
+      users: [], alerts: [], history: [], messages: [], changeRequests: [], notifications: [],
+      licenses: [], subscriptions: [], checkIns: [], tracking: [], extras: [], activities: [],
+      bloodTests: [], workoutLogs: [], personalRecords: [], sportsMessages: [], bilanRequests: [],
+      foods: defaultsRef.current.foods, prepMyMeals: defaultsRef.current.prepMyMeals,
+      supplements: defaultsRef.current.supplements, exercises: defaultsRef.current.exercises,
+      workoutPrograms: defaultsRef.current.workoutPrograms, mealPlans: defaultsRef.current.mealPlans,
+    }));
+  }, []);
+
+  const startSession = useCallback(async (fbUser: FirebaseUser) => {
+    const email = (fbUser.email || '').toLowerCase();
+    let session: Session | null = null;
+    let staffInfo: { role?: string; name?: string } | null = null;
+
+    const staffSnap = await getDoc(doc(db, 'staff', email)).catch(() => null);
+    if (staffSnap && staffSnap.exists()) {
+      if (!fbUser.emailVerified) {
+        await sendEmailVerification(fbUser).catch(() => {});
+        await signOut(auth);
+        setAuthStatus('unverified');
+        return;
+      }
+      staffInfo = staffSnap.data() as any;
+      const existing = await getDocs(query(collection(db, 'users'), where('email', '==', email)));
+      let userId = existing.docs[0]?.id;
+      if (!userId) {
+        userId = `u_staff_${fbUser.uid}`;
+        const staffUser: User = {
+          id: userId,
+          role: (staffInfo?.role === 'coach' ? 'coach' : 'admin') as User['role'],
+          name: staffInfo?.name || email.split('@')[0],
+          email,
+          organizationId: 'org_1',
+        } as User;
+        await setDoc(doc(db, 'users', userId), {
+          _owner: userId, role: staffUser.role, email, json: JSON.stringify(staffUser), updatedAt: serverTimestamp(),
+        });
+      }
+      session = { mode: 'staff', userId, uid: fbUser.uid, email };
+    } else {
+      const acc = await getDoc(doc(db, 'accounts', fbUser.uid)).catch(() => null);
+      if (!acc || !acc.exists()) {
+        await signOut(auth);
+        setAuthStatus('no_account');
+        return;
+      }
+      session = { mode: 'client', userId: (acc.data() as any).userId, uid: fbUser.uid, email };
+    }
+
+    sessionRef.current = session;
+    syncRef.current?.stop();
+    const engine = new CloudSync(session, (key, items) => applyRemote(key, items), msg => setSyncError(msg), defaultsRef.current as any);
+    syncRef.current = engine;
+    setAuthStatus('syncing');
+    engine.start(() => setAuthStatus('ready'));
+  }, [applyRemote]);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, fbUser => {
+      if (registeringRef.current) return; // l'inscription démarre la session elle-même
+      if (!fbUser) {
+        syncRef.current?.stop();
+        syncRef.current = null;
+        sessionRef.current = null;
+        setAuthStatus(prev => (prev === 'unverified' || prev === 'no_account') ? prev : 'signed_out');
+        return;
+      }
+      startSession(fbUser).catch(err => {
+        console.error(err);
+        setSyncError(`Connexion impossible : ${err?.code || err?.message}`);
+        setAuthStatus('signed_out');
+      });
+    });
+    return () => unsub();
+  }, [startSession]);
+
+  const signIn = async (email: string, password: string) => {
+    setSyncError(null);
+    setAuthStatus(st => (st === 'unverified' || st === 'no_account') ? 'signed_out' : st);
+    try {
+      await signInWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
+    } catch (err: any) {
+      throw new Error(authErrorMessage(err));
+    }
+  };
+
+  const signOutUser = async () => {
+    syncRef.current?.push(stateRef.current as any);
+    syncRef.current?.stop();
+    syncRef.current = null;
+    sessionRef.current = null;
+    await signOut(auth);
+    resetLocalData();
+    setAuthStatus('signed_out');
+  };
+
+  const activateAccount = async (email: string, code: string, password: string) => {
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanCode = code.trim().toUpperCase();
+    registeringRef.current = true;
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+      const act = await getDoc(doc(db, 'activation', cleanCode)).catch(() => null);
+      if (!act || !act.exists()) {
+        await cred.user.delete().catch(() => {});
+        throw new Error("Code d'activation ou e-mail incorrect. Vérifie le code donné par ton coach.");
+      }
+      const userId = (act.data() as any).userId;
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'accounts', cred.user.uid), { userId, code: cleanCode });
+      batch.set(doc(db, 'claims', userId), { uid: cred.user.uid });
+      await batch.commit().catch(async () => {
+        await cred.user.delete().catch(() => {});
+        throw new Error('Ce compte a déjà été activé. Connecte-toi avec ton e-mail et ton mot de passe.');
+      });
+      await startSession(cred.user);
+    } catch (err: any) {
+      if (auth.currentUser && !sessionRef.current) await signOut(auth).catch(() => {});
+      throw new Error(err?.code ? authErrorMessage(err) : err.message);
+    } finally {
+      registeringRef.current = false;
+    }
+  };
+
+  const registerFromBilan = async (data: BilanDeFormeData, password: string) => {
+    const { newUser, newRequest } = buildBilanObjects(data);
+    registeringRef.current = true;
+    let created: FirebaseUser | null = null;
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, newUser.email, password);
+      created = cred.user;
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'users', newUser.id), {
+        _owner: newUser.id, role: 'client', email: newUser.email, json: JSON.stringify(newUser), updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(db, 'accounts', cred.user.uid), { userId: newUser.id, self: true });
+      batch.set(doc(db, 'claims', newUser.id), { uid: cred.user.uid });
+      await batch.commit();
+      created = null; // la fiche est créée : on garde le compte même si la suite échoue
+      await setDoc(doc(db, 'bilanRequests', newRequest.id), {
+        _owner: newUser.id, json: JSON.stringify(newRequest), updatedAt: serverTimestamp(),
+      });
+      await startSession(cred.user);
+      return newUser;
+    } catch (err: any) {
+      if (created) await created.delete().catch(() => {});
+      if (auth.currentUser && !sessionRef.current) await signOut(auth).catch(() => {});
+      throw new Error(err?.code ? authErrorMessage(err) : err.message);
+    } finally {
+      registeringRef.current = false;
+    }
+  };
 
   const setCurrentUser = (user: User) => {
     setState(prev => ({ ...prev, currentUser: user }));
@@ -789,71 +1071,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   // Natif Body Sports & Bilan Methods
   const addBilanRequest = (data: BilanDeFormeData): { requestId: string; user: User } => {
-    const ts = Date.now();
-    const newId = `bilan_req_${ts}`;
-    const newUserId = `u_member_${ts}`;
-    const now = new Date();
-    const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    const fullName = `${data.prenom} ${data.nom}`.trim() || 'Nouvel Adhérent';
-    const memberEmail = (data.email || `${(data.prenom || 'membre').toLowerCase().replace(/\s+/g, '')}@natifbody.fr`).trim();
-    const pin = String(Math.floor(1000 + Math.random() * 9000));
-
-    const newUser: User = {
-      id: newUserId,
-      role: 'client',
-      name: fullName,
-      email: memberEmail,
-      phone: data.telephone,
-      profession: data.profession,
-      postalAddress: data.adressePostale,
-      createdAt: dateStr,
-      pin,
-      status: 'pending',
-      hasNatifBody: true,
-      hasNatifTraining: true,
-      hasNutriCoaching: true,
-      hasNatifFood: true,
-      bilanDeForme: { ...data, date: dateStr },
-      sportQuestionnaireStatus: 'a_completer',
-      nutritionQuestionnaireStatus: 'a_completer',
-      sportProgramStatus: 'a_preparer',
-      assignedProgramId: undefined,
-      painAlert: !data.aucuneContrainte && data.contraintesPhysiquesDetails ? data.contraintesPhysiquesDetails : undefined
-    };
-
-    const newRequest: BilanDeFormeRequest = {
-      id: newId,
-      createdAt: dateStr,
-      status: 'valide',
-      data: { ...data, date: dateStr },
-      notesInternes: [`Compte créé automatiquement à l'envoi du bilan (Identifiant : ${memberEmail} • Code PIN : ${pin}).`],
-      createdUserId: newUserId,
-      createdUserPin: pin,
-      createdUserEmail: memberEmail
-    };
-
-    setState(prev => {
-      const staffNotifs: Notification[] = prev.users
-        .filter(u => u.role === 'admin' || u.role === 'coach')
-        .map((staff, idx) => ({
-          id: `notif_bilan_auto_${ts}_${idx}`,
-          userId: staff.id,
-          title: `Nouvel espace créé : ${fullName}`,
-          message: `${fullName} a terminé son bilan de forme. Son compte a été créé automatiquement (Identifiant : ${memberEmail} • PIN : ${pin}). Ses questionnaires Natif Training & Natif Food arriveront dès sa première connexion.`,
-          date: dateStr,
-          read: false,
-          type: 'info'
-        }));
-
-      return {
-        ...prev,
-        users: [...prev.users, newUser],
-        bilanRequests: [newRequest, ...prev.bilanRequests],
-        notifications: [...staffNotifs, ...prev.notifications]
-      };
-    });
-
-    return { requestId: newId, user: newUser };
+    const { newUser, newRequest } = buildBilanObjects(data);
+    setState(prev => ({
+      ...prev,
+      users: [...prev.users, newUser],
+      bilanRequests: [newRequest, ...prev.bilanRequests],
+    }));
+    return { requestId: newRequest.id, user: newUser };
   };
 
   const updateBilanRequestStatus = (id: string, status: BilanDeFormeRequest['status'], note?: string) => {
@@ -888,13 +1112,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     if (!req) throw new Error("Demande introuvable");
     const newUserId = `u_member_${Date.now()}`;
     const fullName = `${req.data.prenom} ${req.data.nom}`.trim();
-    const pin = String(Math.floor(1000 + Math.random() * 9000));
+    const pin = generateActivationCode();
     
     const newUser: User = {
       id: newUserId,
       role: 'client',
       name: fullName,
-      email: req.data.email || `${req.data.prenom.toLowerCase()}@natifbody.fr`,
+      email: (req.data.email || `${req.data.prenom.toLowerCase()}@natifbody.fr`).trim().toLowerCase(),
       phone: req.data.telephone,
       profession: req.data.profession,
       postalAddress: req.data.adressePostale,
@@ -1261,6 +1485,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   return (
     <AppContext.Provider value={{
       ...state,
+      authStatus,
+      syncError,
+      clearSyncError: () => setSyncError(null),
+      signIn,
+      signOutUser,
+      activateAccount,
+      registerFromBilan,
       setCurrentUser,
       addUser,
       deleteUser,

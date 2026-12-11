@@ -1,3 +1,4 @@
+import { generateActivationCode } from '../lib/cloudSync';
 import React, { useState, useMemo, useEffect } from 'react';
 import { useAppContext } from '../store/AppContext';
 import { User, UserSettings, Goal, Food } from '../types';
@@ -671,7 +672,7 @@ export const SignupWizard: React.FC<{
           type: 'info'
         });
       } else {
-        const pin = Math.floor(1000 + Math.random() * 9000).toString();
+        const pin = generateActivationCode();
         const newUser: User = {
           id: uuidv4(),
           name: `${firstName} ${lastName}`.trim() || 'Nouvel Adhérent',
