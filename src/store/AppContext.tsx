@@ -100,6 +100,7 @@ interface AppContextProps extends AppState {
   signIn: (email: string, password: string) => Promise<void>;
   signOutUser: () => Promise<void>;
   activateAccount: (email: string, code: string, password: string) => Promise<void>;
+  createStaffPassword: (email: string, password: string) => Promise<void>;
   registerFromBilan: (data: BilanDeFormeData, password: string) => Promise<User>;
   setCurrentUser: (user: User) => void;
   addUser: (user: User) => void;
@@ -659,6 +660,29 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     await signOut(auth);
     resetLocalData();
     setAuthStatus('signed_out');
+  };
+
+  const createStaffPassword = async (email: string, password: string) => {
+    const cleanEmail = email.trim().toLowerCase();
+    registeringRef.current = true;
+    let created: FirebaseUser | null = null;
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+      created = cred.user;
+      const staffSnap = await getDoc(doc(db, 'staff', cleanEmail)).catch(() => null);
+      if (!staffSnap || !staffSnap.exists()) {
+        throw new Error("Cette adresse n'est pas dans la liste du staff.");
+      }
+      created = null;
+      await sendEmailVerification(cred.user).catch(() => {});
+      await signOut(auth);
+      setAuthStatus('unverified');
+    } catch (err: any) {
+      if (created) await created.delete().catch(() => {});
+      throw new Error(err?.code ? authErrorMessage(err) : err.message);
+    } finally {
+      registeringRef.current = false;
+    }
   };
 
   const activateAccount = async (email: string, code: string, password: string) => {
@@ -1491,6 +1515,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       signIn,
       signOutUser,
       activateAccount,
+      createStaffPassword,
       registerFromBilan,
       setCurrentUser,
       addUser,

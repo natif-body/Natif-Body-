@@ -13,7 +13,7 @@ interface Props {
 }
 
 export const NatifBodyHome: React.FC<Props> = ({ onHoldEntry }) => {
-  const { signIn, activateAccount, authStatus } = useAppContext();
+  const { signIn, activateAccount, createStaffPassword, authStatus } = useAppContext();
   const [activeModal, setActiveModalRaw] = useState<'none' | 'client_login' | 'coach_login' | 'bilan' | 'legacy_nutrition'>('none');
   const setActiveModal = (m: typeof activeModal) => {
     onHoldEntry(m === 'bilan');
@@ -60,7 +60,12 @@ export const NatifBodyHome: React.FC<Props> = ({ onHoldEntry }) => {
     setError('');
     setBusy(true);
     try {
-      await signIn(identifier, secretCode);
+      if (activationMode) {
+        if (secretCode.trim().length < 6) throw new Error('Choisis un mot de passe d’au moins 6 caractères.');
+        await createStaffPassword(identifier, secretCode.trim());
+      } else {
+        await signIn(identifier, secretCode);
+      }
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -418,7 +423,14 @@ export const NatifBodyHome: React.FC<Props> = ({ onHoldEntry }) => {
                 type="submit"
                 className="w-full py-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition-all shadow-lg shadow-emerald-600/20 mt-2"
               >
-                {busy ? 'Connexion…' : "Accéder au panneau d'administration"}
+                {busy ? 'Connexion…' : activationMode ? 'Créer mon mot de passe' : "Accéder au panneau d'administration"}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setError(''); setActivationMode(!activationMode); }}
+                className="w-full text-xs font-semibold text-zinc-400 hover:text-emerald-400"
+              >
+                {activationMode ? "J'ai déjà un mot de passe" : 'Première connexion ? Créer mon mot de passe'}
               </button>
             </form>
 
