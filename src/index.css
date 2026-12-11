@@ -1,0 +1,7 @@
+@import "tailwindcss";
+
+@keyframes scan {
+  0% { transform: translateY(0); }
+  50% { transform: translateY(192px); } /* 48 * 4px = 192px */
+  100% { transform: translateY(0); }
+}

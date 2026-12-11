@@ -1,0 +1,611 @@
+   340	        </div>
+   341	
+   342	        {/* Content */}
+   343	        <div className="p-6 min-h-[400px]">
+   344	          
+   345	                    {activeTab === 'plan' && (
+   346	            <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800">
+   347	              <PlanDuJour />
+   348	            </div>
+   349	          )}
+   350	          {activeTab === 'resume' && (
+   351	            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+   352	              <div className="space-y-6">
+   353	                <div>
+   354	                  <h3 className="text-lg font-bold text-zinc-50 mb-4">Paramètres du Plan Alimentaire</h3>
+   355	                  <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-5 space-y-6">
+   356	                    <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+   357	                      <div>
+   358	                        <label className="block text-xs text-zinc-500 font-medium mb-1">Poids (kg)</label>
+   359	                        <input 
+   360	                          type="number" 
+   361	                          value={clientSettings.weightKg}
+   362	                          onChange={(e) => handleUpdateSettings({ weightKg: Number(e.target.value) })}
+   363	                          className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500"
+   364	                        />
+   365	                      </div>
+   366	                      <div>
+   367	                        <div className="flex items-center justify-between mb-1">
+   368	                          <label className="block text-xs text-zinc-500 font-medium">Masse grasse (%)</label>
+   369	                          <label className="flex items-center space-x-2 cursor-pointer">
+   370	                            <input 
+   371	                              type="checkbox" 
+   372	                              checked={clientSettings.bodyFatPercent === undefined || clientSettings.bodyFatPercent === null}
+   373	                              onChange={(e) => {
+   374	                                if (e.target.checked) {
+   375	                                  handleUpdateSettings({ bodyFatPercent: undefined as any });
+   376	                                } else {
+   377	                                  handleUpdateSettings({ bodyFatPercent: 15 });
+   378	                                }
+   379	                              }}
+   380	                              className="rounded border-zinc-700 text-emerald-600 focus:ring-emerald-600 bg-zinc-900 w-3 h-3"
+   381	                            />
+   382	                            <span className="text-[10px] text-zinc-400">Inconnu</span>
+   383	                          </label>
+   384	                        </div>
+   385	                        <input 
+   386	                          type="number" step="0.1"
+   387	                          value={clientSettings.bodyFatPercent || ''}
+   388	                          disabled={clientSettings.bodyFatPercent === undefined || clientSettings.bodyFatPercent === null}
+   389	                          onChange={(e) => handleUpdateSettings({ bodyFatPercent: Number(e.target.value) })}
+   390	                          className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed"
+   391	                          placeholder={clientSettings.bodyFatPercent === undefined || clientSettings.bodyFatPercent === null ? "Non renseigné" : ""}
+   392	                        />
+   393	                      </div>
+   394	                      <div>
+   395	                        <label className="block text-xs text-zinc-500 font-medium mb-1">Taille (cm)</label>
+   396	                        <input 
+   397	                          type="number" 
+   398	                          value={clientSettings.heightCm || ''}
+   399	                          onChange={(e) => handleUpdateSettings({ heightCm: Number(e.target.value) })}
+   400	                          className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500"
+   401	                          placeholder="Ex: 180"
+   402	                        />
+   403	                      </div>
+   404	                      <div className="col-span-2 md:col-span-3">
+   405	                        <label className="block text-xs text-zinc-500 font-medium mb-1 flex items-center text-emerald-500">
+   406	                          <Wand2 className="w-3 h-3 mr-1" /> Calcul automatique (IA) : Objectif
+   407	                        </label>
+   408	                        <div className="flex gap-2">
+   409	                          <select 
+   410	                            value={clientSettings.dietIntensity || 'moderee'}
+   411	                            onChange={(e) => { 
+   412	                              const val = e.target.value;
+   413	                              let newObjective = 'sèche';
+   414	                              let newObjectiveDetails = '';
+   415	                              if (val.startsWith('tres_peu_restrictive') || val === 'moderee' || val === 'tres_restrictive') {
+   416	                                newObjective = 'sèche';
+   417	                                newObjectiveDetails = val === 'tres_peu_restrictive' ? 'Très peu restrictive' : (val === 'moderee' ? 'Modérée' : 'Très restrictive');
+   418	                              } else if (val === 'maintien_strict') {
+   419	                                newObjective = 'maintien';
+   420	                              } else if (val === 'pm_legere' || val === 'pm_intense') {
+   421	                                newObjective = 'prise_de_masse';
+   422	                                newObjectiveDetails = val === 'pm_legere' ? 'Légère' : 'Intense';
+   423	                              }
+   424	                              updateUser(currentClient.id, { 
+   425	                                objective: newObjective as any, 
+   426	                                objectiveDetails: newObjectiveDetails, 
+   427	                                settings: { ...clientSettings, dietIntensity: val } 
+   428	                              });
+   429	                            }}
+   430	                            className="flex-1 bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500"
+   431	                          >
+   432	                            <option value="tres_peu_restrictive">Sèche - Très peu restrictive</option>
+   433	                            <option value="moderee">Sèche - Modérée</option>
+   434	                            <option value="tres_restrictive">Sèche - Très restrictive (Agressif)</option>
+   435	                            <option value="maintien_strict">Maintien calorique</option>
+   436	                            <option value="pm_legere">Prise de masse - Légère</option>
+   437	                            <option value="pm_intense">Prise de masse - Intense</option>
+   438	                          </select>
+   439	                          <button 
+   440	                            onClick={async () => {
+   441	                              try {
+   442	                                const btn = document.getElementById('ai-calc-btn');
+   443	                                if (btn) btn.innerHTML = '<svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>';
+   444	                                
+   445	                                const res = await fetch('/api/calculate-macros', {
+   446	                                  method: 'POST',
+   447	                                  headers: { 'Content-Type': 'application/json' },
+   448	                                  body: JSON.stringify({ 
+   449	                                    objective: clientSettings.dietIntensity || 'moderee',
+   450	                                    weightKg: clientSettings.weightKg,
+   451	                                    heightCm: clientSettings.heightCm,
+   452	                                    intensity: clientSettings.dietIntensity || 'moderee'
+   453	                                  })
+   454	                                });
+   455	                                if (res.ok) {
+   456	                                  const data = await res.json();
+   457	                                  const val = clientSettings.dietIntensity || 'moderee';
+   458	                                  let newObjective = 'sèche';
+   459	                                  let newObjectiveDetails = '';
+   460	                                  if (val.startsWith('tres_peu_restrictive') || val === 'moderee' || val === 'tres_restrictive') {
+   461	                                    newObjective = 'sèche';
+   462	                                    newObjectiveDetails = val === 'tres_peu_restrictive' ? 'Très peu restrictive' : (val === 'moderee' ? 'Modérée' : 'Très restrictive');
+   463	                                  } else if (val === 'maintien_strict') {
+   464	                                    newObjective = 'maintien';
+   465	                                  } else if (val === 'pm_legere' || val === 'pm_intense') {
+   466	                                    newObjective = 'prise_de_masse';
+   467	                                    newObjectiveDetails = val === 'pm_legere' ? 'Légère' : 'Intense';
+   468	                                  }
+   469	                                  
+   470	                                  updateUser(currentClient.id, { 
+   471	                                    objective: newObjective, 
+   472	                                    objectiveDetails: newObjectiveDetails, 
+   473	                                    settings: { ...clientSettings, dietIntensity: val, baseKcal: data.baseKcal, proteinTarget: data.proteinTarget, carbsTarget: data.carbsTarget, fatsTarget: data.fatsTarget } 
+   474	                                  });
+   475	                                }
+   476	                              } catch (e) {}
+   477	                              finally {
+   478	                                const btn = document.getElementById('ai-calc-btn');
+   479	                                if (btn) btn.innerHTML = 'Calculer & Appliquer';
+   480	                              }
+   481	                            }}
+   482	                            id="ai-calc-btn"
+   483	                            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-lg text-sm transition-colors whitespace-nowrap"
+   484	                          >
+   485	                            Calculer & Appliquer
+   486	                          </button>
+   487	
+   488	                        </div>
+   489	                      </div>
+   490	                    </div>
+   491	                    
+   492	                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-4 border-t border-zinc-800">
+   493	                        <div>
+   494	                          <label className="block text-xs text-zinc-500 font-medium mb-1">Cible Calorique (kcal)</label>
+   495	                          <input 
+   496	                            type="number" 
+   497	                            value={clientSettings.baseKcal || ''}
+   498	                            onChange={(e) => handleKcalChange(Number(e.target.value))}
+   499	                            className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500"
+   500	                          />
+   501	                          {totalMacroKcal > 0 && Math.abs(totalMacroKcal - (clientSettings.baseKcal || 0)) > 50 && (
+   502	                            <p className="text-xs text-amber-500 mt-1.5">Total macros: ~{Math.round(totalMacroKcal)} kcal</p>
+   503	                          )}
+   504	                        </div>
+   505	                        <div>
+   506	                          <label className="block text-xs text-zinc-500 font-medium mb-1">Cible Protéines (g)</label>
+   507	                          <input 
+   508	                            type="number" 
+   509	                            value={clientSettings.proteinTarget || ''}
+   510	                            onChange={(e) => handleUpdateSettings({ proteinTarget: Number(e.target.value) })}
+   511	                            className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500"
+   512	                          />
+   513	                          {totalMacroKcal > 0 && <p className="text-xs text-zinc-400 mt-1.5 flex items-center"><span className="w-2 h-2 rounded-full bg-emerald-500 mr-1.5"></span>{proteinPercent}% des calories</p>}
+   514	                        </div>
+   515	                        <div>
+   516	                          <label className="block text-xs text-zinc-500 font-medium mb-1">Cible Glucides (g)</label>
+   517	                          <input 
+   518	                            type="number" 
+   519	                            value={clientSettings.carbsTarget || ''}
+   520	                            onChange={(e) => handleUpdateSettings({ carbsTarget: Number(e.target.value) })}
+   521	                            className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500"
+   522	                          />
+   523	                          {totalMacroKcal > 0 && <p className="text-xs text-zinc-400 mt-1.5 flex items-center"><span className="w-2 h-2 rounded-full bg-blue-500 mr-1.5"></span>{carbsPercent}% des calories</p>}
+   524	                        </div>
+   525	                        <div>
+   526	                          <label className="block text-xs text-zinc-500 font-medium mb-1">Cible Lipides (g)</label>
+   527	                          <input 
+   528	                            type="number" 
+   529	                            value={clientSettings.fatsTarget || ''}
+   530	                            onChange={(e) => handleUpdateSettings({ fatsTarget: Number(e.target.value) })}
+   531	                            className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500"
+   532	                          />
+   533	                          {totalMacroKcal > 0 && <p className="text-xs text-zinc-400 mt-1.5 flex items-center"><span className="w-2 h-2 rounded-full bg-amber-500 mr-1.5"></span>{fatsPercent}% des calories</p>}
+   534	                        </div>
+   535	                      </div>
+   536	                  </div>
+   537	                </div>
+   538	                
+   539	                {/* Preferences Form */}
+   540	
+   541	                <div>
+   542	                  <h3 className="text-lg font-bold text-zinc-50 mb-4">Questionnaire & Préférences Client</h3>
+   543	                  <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-5 space-y-4">
+   544	                    
+   545	                    {/* 1. Repas souhaités */}
+   546	                    <div>
+   547	                      <label className="block text-xs text-zinc-500 font-medium mb-2">Repas souhaités</label>
+   548	                      <div className="flex gap-4 mb-4">
+   549	                        {['petit_dejeuner', 'dejeuner', 'diner'].map(meal => {
+   550	                          const label = meal === 'petit_dejeuner' ? 'Petit-déjeuner' : meal === 'dejeuner' ? 'Déjeuner' : 'Dîner';
+   551	                          const isChecked = (clientSettings.desiredMeals || ['petit_dejeuner', 'dejeuner', 'diner']).includes(meal);
+   552	                          return (
+   553	                            <label key={meal} className="flex items-center space-x-2 cursor-pointer">
+   554	                              <input
+   555	                                type="checkbox"
+   556	                                checked={isChecked}
+   557	                                onChange={(e) => {
+   558	                                  const current = clientSettings.desiredMeals || ['petit_dejeuner', 'dejeuner', 'diner'];
+   559	                                  let newDesired;
+   560	                                  if (e.target.checked) {
+   561	                                    newDesired = [...current, meal];
+   562	                                  } else {
+   563	                                    newDesired = current.filter(m => m !== meal);
+   564	                                  }
+   565	                                  handleUpdateSettings({ desiredMeals: newDesired });
+   566	                                  showToast();
+   567	                                }}
+   568	                                className="rounded border-zinc-700 text-emerald-600 focus:ring-emerald-600 bg-zinc-900"
+   569	                              />
+   570	                              <span className="text-sm text-zinc-400">{label}</span>
+   571	                            </label>
+   572	                          );
+   573	                        })}
+   574	                      </div>
+   575	
+   576	                      <div className="grid grid-cols-2 gap-4">
+   577	                        <div>
+   578	                          <label className="block text-xs text-zinc-500 font-medium mb-1">Nombre de collations</label>
+   579	                          <select 
+   580	                            value={clientSettings.snacksCount !== undefined ? clientSettings.snacksCount : 1}
+   581	                            onChange={(e) => { handleUpdateSettings({ snacksCount: Number(e.target.value) }); showToast(); }}
+   582	                            className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500"
+   583	                          >
+   584	                            <option value="0">0</option>
+   585	                            <option value="1">1</option>
+   586	                            <option value="2">2</option>
+   587	                            <option value="3">3</option>
+   588	                          </select>
+   589	                        </div>
+   590	                      </div>
+   591	                    </div>
+   592	
+   593	                    <div className="grid grid-cols-2 gap-4">
+   594	                      {/* 2. Préférence alimentaire */}
+   595	                      <div>
+   596	                        <label className="block text-xs text-zinc-500 font-medium mb-1">Vous êtes plutôt :</label>
+   597	                        <select 
+   598	                          value={clientSettings.tastePreference || 'les_deux'}
+   599	                          onChange={(e) => { handleUpdateSettings({ tastePreference: e.target.value as any }); showToast(); }}
+   600	                          className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500"
+   601	                        >
+   602	                          <option value="salé">Salé</option>
+   603	                          <option value="sucré">Sucré</option>
+   604	                          <option value="les_deux">Les deux</option>
+   605	                        </select>
+   606	                      </div>
+   607	
+   608	                      <div>
+   609	                        <label className="block text-xs text-zinc-500 font-medium mb-1">Petit-déjeuner préféré :</label>
+   610	                        <select 
+   611	                          value={clientSettings.breakfastPreference || 'salé'}
+   612	                          onChange={(e) => { handleUpdateSettings({ breakfastPreference: e.target.value as any }); showToast(); }}
+   613	                          className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500"
+   614	                        >
+   615	                          <option value="salé">Salé</option>
+   616	                          <option value="sucré">Sucré</option>
+   617	                          <option value="aucun">Pas de petit-déjeuner</option>
+   618	                        </select>
+   619	                      </div>
+   620	
+   621	                      {/* 3. Desserts */}
+   622	                      <div>
+   623	                        <label className="block text-xs text-zinc-500 font-medium mb-1">Souhaitez-vous des desserts ?</label>
+   624	                        <select 
+   625	                          value={clientSettings.dessertPreference || 'parfois'}
+   626	                          onChange={(e) => { handleUpdateSettings({ dessertPreference: e.target.value as any }); showToast(); }}
+   627	                          className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500"
+   628	                        >
+   629	                          <option value="oui">Oui</option>
+   630	                          <option value="parfois">De temps en temps</option>
+   631	                          <option value="non">Non</option>
+   632	                        </select>
+   633	                      </div>
+   634	
+   635	                      {/* 4. Organisation des repas */}
+   636	                      <div>
+   637	                        <label className="block text-xs text-zinc-500 font-medium mb-1">Vous préférez :</label>
+   638	                        <select 
+   639	                          value={clientSettings.mealStructure || 'equilibres'}
+   640	                          onChange={(e) => { handleUpdateSettings({ mealStructure: e.target.value as any }); showToast(); }}
+   641	                          className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500"
+   642	                        >
+   643	                          <option value="gros_repas">Gros repas, peu de collations</option>
+   644	                          <option value="equilibres">Repas équilibrés sur la journée</option>
+   645	                          <option value="petits_repas">Petits repas + collations</option>
+   646	                        </select>
+   647	                      </div>
+   648	                    </div>
+   649	
+   650	                    {/* 5. Préférences personnelles */}
+   651	                    <div>
+   652	                      <label className="block text-xs text-zinc-500 font-medium mb-2">Aliments préférés (Max 5)</label>
+   653	                      <div className="flex flex-wrap gap-2 mb-3">
+   654	                        {(clientSettings.favoriteFoods || []).map(id => {
+   655	                          const food = foods.find(item => item.id === id);
+   656	                          return (
+   657	                            <span key={id} className="bg-emerald-950/50 text-emerald-400 px-2 py-1 rounded text-xs flex items-center border border-emerald-900/50">
+   658	                              {food?.name || id}
+   659	                              <button 
+   660	                                onClick={() => {
+   661	                                  handleUpdateSettings({ favoriteFoods: clientSettings.favoriteFoods?.filter(i => i !== id) });
+   662	                                  showToast();
+   663	                                }}
+   664	                                className="ml-2 hover:text-emerald-300 font-bold"
+   665	                              >×</button>
+   666	                            </span>
+   667	                          );
+   668	                        })}
+   669	                      </div>
+   670	                      <select 
+   671	                        value=""
+   672	                        onChange={(e) => {
+   673	                          if (e.target.value) {
+   674	                            const current = clientSettings.favoriteFoods || [];
+   675	                            if (!current.includes(e.target.value)) {
+   676	                              if (current.length >= 5) {
+   677	                                alert('Vous ne pouvez pas ajouter plus de 5 aliments préférés.');
+   678	                                return;
+   679	                              }
+   680	                              handleUpdateSettings({ favoriteFoods: [...current, e.target.value] });
+   681	                              showToast();
+   682	                            }
+   683	                          }
+   684	                        }}
+   685	                        className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500 mb-4"
+   686	                      >
+   687	                        <option value="">+ Ajouter un aliment préféré</option>
+   688	                        {foods.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+   689	                      </select>
+   690	                    </div>
+   691	                  </div>
+   692	                </div>
+   693	
+   694	                {/* Cuisine et format des repas */}
+   695	                <div>
+   696	                  <h3 className="text-lg font-bold text-zinc-50 mb-4">Cuisine et format des repas</h3>
+   697	                  <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-5 space-y-4">
+   698	                    
+   699	                    <div>
+   700	                      <label className="block text-xs text-zinc-500 font-medium mb-1">1. Souhaitez-vous cuisiner ?</label>
+   701	                      <select 
+   702	                        value={clientSettings.cookingDesire || 'simple'}
+   703	                        onChange={(e) => { handleUpdateSettings({ cookingDesire: e.target.value as any }); showToast(); }}
+   704	                        className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500"
+   705	                      >
+   706	                        <option value="oui">Oui, j'aime cuisiner</option>
+   707	                        <option value="simple">Oui, mais uniquement des recettes simples</option>
+   708	                        <option value="assemblage">Très peu : je veux surtout des assemblages rapides</option>
+   709	                        <option value="non">Non : je ne souhaite pas cuisiner</option>
+   710	                      </select>
+   711	                    </div>
+   712	
+   713	                    <div>
+   714	                      <label className="block text-xs text-zinc-500 font-medium mb-1">2. Quel type de plan souhaitez-vous ?</label>
+   715	                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+   716	                        {[
+   717	                          { id: 'recettes', label: 'Principalement des recettes' },
+   718	                          { id: 'mixte', label: 'Un mélange de recettes et d’aliments simples' },
+   719	                          { id: 'assemblage', label: 'Principalement des repas assemblés rapidement' },
+   720	                          { id: 'simple', label: 'Uniquement des aliments simples et individualisés' }
+   721	                        ].map(opt => (
+   722	                          <label key={opt.id} className="flex items-center space-x-2 cursor-pointer p-2 bg-zinc-900 rounded-lg border border-zinc-800 hover:bg-zinc-800 transition-colors">
+   723	                            <input 
+   724	                              type="checkbox" 
+   725	                              checked={(clientSettings.planType || ['mixte']).includes(opt.id as any)}
+   726	                              onChange={(e) => {
+   727	                                const current = clientSettings.planType || ['mixte'];
+   728	                                let next;
+   729	                                if (e.target.checked) next = [...current, opt.id as any];
+   730	                                else next = current.filter(x => x !== opt.id);
+   731	                                handleUpdateSettings({ planType: next });
+   732	                                showToast();
+   733	                              }}
+   734	                              className="rounded border-zinc-700 text-emerald-600 focus:ring-emerald-600 bg-zinc-900"
+   735	                            />
+   736	                            <span className="text-sm text-zinc-300">{opt.label}</span>
+   737	                          </label>
+   738	                        ))}
+   739	                      </div>
+   740	                    </div>
+   741	
+   742	                    <div>
+   743	                      <label className="block text-xs text-zinc-500 font-medium mb-1">3. Quel niveau de difficulté acceptez-vous ?</label>
+   744	                      <select 
+   745	                        value={clientSettings.cookingDifficulty || 'simple'}
+   746	                        onChange={(e) => { handleUpdateSettings({ cookingDifficulty: e.target.value as any }); showToast(); }}
+   747	                        className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500"
+   748	                      >
+   749	                        <option value="sans_cuisson">Sans cuisson</option>
+   750	                        <option value="tres_simple">Très simple, moins de 5 minutes</option>
+   751	                        <option value="simple">Simple, entre 5 et 15 minutes</option>
+   752	                        <option value="intermediaire">Intermédiaire, entre 15 et 30 minutes</option>
+   753	                        <option value="peu_importe">Peu importe</option>
+   754	                      </select>
+   755	                    </div>
+   756	
+   757	                    <div>
+   758	                      <label className="block text-xs text-zinc-500 font-medium mb-1">4. Quels repas souhaitez-vous cuisiner ?</label>
+   759	                      <div className="flex flex-wrap gap-2 mt-2">
+   760	                        {['Matin', 'Midi', 'Soir', 'Collation', 'Tous', 'Aucun'].map(opt => (
+   761	                          <label key={opt} className="flex items-center space-x-2 cursor-pointer bg-zinc-900 px-3 py-1.5 rounded-lg border border-zinc-800 hover:bg-zinc-800 transition-colors">
+   762	                            <input 
+   763	                              type="checkbox" 
+   764	                              checked={(clientSettings.cookingMeals || ['Tous']).includes(opt as any)}
+   765	                              onChange={(e) => {
+   766	                                const current = clientSettings.cookingMeals || ['Tous'];
+   767	                                let next;
+   768	                                if (e.target.checked) next = [...current, opt as any];
+   769	                                else next = current.filter(x => x !== opt);
+   770	                                handleUpdateSettings({ cookingMeals: next });
+   771	                                showToast();
+   772	                              }}
+   773	                              className="rounded border-zinc-700 text-emerald-600 focus:ring-emerald-600 bg-zinc-900"
+   774	                            />
+   775	                            <span className="text-sm text-zinc-300">{opt}</span>
+   776	                          </label>
+   777	                        ))}
+   778	                      </div>
+   779	                    </div>
+   780	
+   781	                    <div>
+   782	                      <label className="block text-xs text-zinc-500 font-medium mb-1">5. Quels équipements possédez-vous ?</label>
+   783	                      <div className="flex flex-wrap gap-2 mt-2">
+   784	                        {['Air fryer', 'Four', 'Plaques de cuisson', 'Micro-ondes', 'Blender ou mixeur', 'Appareil à pancakes ou gaufrier', 'Cuiseur vapeur', 'Robot de cuisine', 'Aucun'].map(opt => (
+   785	                          <label key={opt} className="flex items-center space-x-2 cursor-pointer bg-zinc-900 px-3 py-1.5 rounded-lg border border-zinc-800 hover:bg-zinc-800 transition-colors">
+   786	                            <input 
+   787	                              type="checkbox" 
+   788	                              checked={(clientSettings.kitchenEquipment || ['Four', 'Plaques de cuisson', 'Micro-ondes']).includes(opt)}
+   789	                              onChange={(e) => {
+   790	                                const current = clientSettings.kitchenEquipment || ['Four', 'Plaques de cuisson', 'Micro-ondes'];
+   791	                                let next;
+   792	                                if (e.target.checked) next = [...current, opt];
+   793	                                else next = current.filter(x => x !== opt);
+   794	                                handleUpdateSettings({ kitchenEquipment: next });
+   795	                                showToast();
+   796	                              }}
+   797	                              className="rounded border-zinc-700 text-emerald-600 focus:ring-emerald-600 bg-zinc-900"
+   798	                            />
+   799	                            <span className="text-sm text-zinc-300">{opt}</span>
+   800	                          </label>
+   801	                        ))}
+   802	                      </div>
+   803	                    </div>
+   804	
+   805	                    <div>
+   806	                      <label className="block text-xs text-zinc-500 font-medium mb-1">6. Quelles textures ou catégories de repas appréciez-vous ?</label>
+   807	                      <div className="flex flex-wrap gap-2 mt-2">
+   808	                        {['Bowls', 'Pancakes et bowl cakes', 'Porridges et baked oats', 'Plats de pâtes', 'Plats avec riz ou pommes de terre', 'Salades composées', 'Sandwichs et wraps', 'Gratins', 'Smoothies', 'Repas froids', 'Repas chauds', 'Petit-déjeuner sucré', 'Petit-déjeuner salé'].map(opt => (
+   809	                          <label key={opt} className="flex items-center space-x-2 cursor-pointer bg-zinc-900 px-3 py-1.5 rounded-lg border border-zinc-800 hover:bg-zinc-800 transition-colors">
+   810	                            <input 
+   811	                              type="checkbox" 
+   812	                              checked={(clientSettings.mealTextures || []).includes(opt)}
+   813	                              onChange={(e) => {
+   814	                                const current = clientSettings.mealTextures || [];
+   815	                                let next;
+   816	                                if (e.target.checked) next = [...current, opt];
+   817	                                else next = current.filter(x => x !== opt);
+   818	                                handleUpdateSettings({ mealTextures: next });
+   819	                                showToast();
+   820	                              }}
+   821	                              className="rounded border-zinc-700 text-emerald-600 focus:ring-emerald-600 bg-zinc-900"
+   822	                            />
+   823	                            <span className="text-sm text-zinc-300">{opt}</span>
+   824	                          </label>
+   825	                        ))}
+   826	                      </div>
+   827	                    </div>
+   828	
+   829	                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+   830	                      <div>
+   831	                        <label className="block text-xs text-zinc-500 font-medium mb-1">7. Préparation à l'avance</label>
+   832	                        <select 
+   833	                          value={clientSettings.mealPrepPreference || 'instant'}
+   834	                          onChange={(e) => { handleUpdateSettings({ mealPrepPreference: e.target.value as any }); showToast(); }}
+   835	                          className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500"
+   836	                        >
+   837	                          <option value="instant">Je cuisine au moment de manger</option>
+   838	                          <option value="plusieurs_portions">Je souhaite préparer plusieurs portions</option>
+   839	                          <option value="plusieurs_jours">Je souhaite cuisiner pour deux ou trois jours</option>
+   840	                          <option value="non">Je ne veux pas faire de meal prep</option>
+   841	                        </select>
+   842	                      </div>
+   843	                      <div>
+   844	                        <label className="block text-xs text-zinc-500 font-medium mb-1">8. Variété souhaitée</label>
+   845	                        <select 
+   846	                          value={clientSettings.mealVariety || 'different'}
+   847	                          onChange={(e) => { handleUpdateSettings({ mealVariety: e.target.value as any }); showToast(); }}
+   848	                          className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500"
+   849	                        >
+   850	                          <option value="different">Différents chaque jour</option>
+   851	                          <option value="repetitif">Je peux répéter certains repas</option>
+   852	                          <option value="tres_repetitif">Toujours les mêmes pour gagner du temps</option>
+   853	                        </select>
+   854	                      </div>
+   855	                    </div>
+   856	
+   857	                  </div>
+   858	                </div>
+   859	
+   860	                <div>
+   861	                  <h3 className="text-lg font-bold text-zinc-50 mb-4">Niveau d'Autonomie & Permissions</h3>
+   862	                  <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-5 space-y-4">
+   863	                    <div className="flex items-center space-x-4 mb-6">
+   864	                      <label className="flex items-center space-x-2">
+   865	                        <input type="radio" name="mode" defaultChecked className="text-emerald-500 focus:ring-emerald-500" />
+   866	                        <span className="text-sm font-bold text-zinc-300">Semi-Autonome</span>
+   867	                      </label>
+   868	                      <label className="flex items-center space-x-2">
+   869	                        <input type="radio" name="mode" className="text-emerald-500 focus:ring-emerald-500" />
+   870	                        <span className="text-sm font-bold text-zinc-300">Verrouillé</span>
+   871	                      </label>
+   872	                      <label className="flex items-center space-x-2">
+   873	                        <input type="radio" name="mode" className="text-emerald-500 focus:ring-emerald-500" />
+   874	                        <span className="text-sm font-bold text-zinc-300">Autonome</span>
+   875	                      </label>
+   876	                    </div>
+   877	
+   878	                    <h4 className="text-sm font-bold text-zinc-400 uppercase tracking-wider mb-2">Verrouillage Granulaire</h4>
+   879	                    <div className="grid grid-cols-2 gap-4">
+   880	                      {['Calories Cibles', 'Objectif Protéines', 'Petit-déjeuner', 'Compléments', 'Repas Libres'].map((item, idx) => (
+   881	                        <div key={idx} className="flex items-center justify-between p-3 bg-zinc-900 rounded-lg border border-zinc-800">
+   882	                          <span className="text-sm text-zinc-300">{item}</span>
+   883	                          <label className="relative inline-flex items-center cursor-pointer">
+   884	                            <input type="checkbox" defaultChecked={idx < 2} className="sr-only peer" />
+   885	                            <div className="w-9 h-5 bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
+   886	                          </label>
+   887	                        </div>
+   888	                      ))}
+   889	                    </div>
+   890	                  </div>
+   891	                </div>
+   892	
+   893	                <div>
+   894	                  <h3 className="text-lg font-bold text-zinc-50 mb-4">Notes Privées (Coach)</h3>
+   895	                  <textarea 
+   896	                    className="w-full h-32 bg-amber-950/20 border border-amber-900/50 rounded-xl p-4 text-amber-100 focus:ring-amber-500 focus:border-amber-500 text-sm"
+   897	                    defaultValue={client.privateCoachNote}
+   898	                    placeholder="Notes invisibles pour le client..."
+   899	                  />
+   900	                </div>
+   901	              </div>
+   902	
+   903	              <div>
+   904	                <h3 className="text-lg font-bold text-zinc-50 mb-4">Dernier Check-in</h3>
+   905	                <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-5 space-y-4">
+   906	                  <div className="flex justify-between items-center border-b border-zinc-800 pb-3">
+   907	                    <span className="text-zinc-400">Date</span>
+   908	                    <span className="font-medium text-zinc-100">Dimanche 23 Août</span>
+   909	                  </div>
+   910	                  <div className="flex justify-between items-center border-b border-zinc-800 pb-3">
+   911	                    <span className="text-zinc-400">Faim (1-10)</span>
+   912	                    <span className="font-medium text-amber-500">7/10</span>
+   913	                  </div>
+   914	                  <div className="flex justify-between items-center border-b border-zinc-800 pb-3">
+   915	                    <span className="text-zinc-400">Énergie (1-10)</span>
+   916	                    <span className="font-medium text-emerald-500">8/10</span>
+   917	                  </div>
+   918	                  <div>
+   919	                    <span className="block text-zinc-400 text-sm mb-2">Commentaire client :</span>
+   920	                    <p className="text-zinc-300 text-sm italic bg-zinc-900 p-3 rounded-lg">
+   921	                      "Semaine top, juste eu un peu faim vendredi soir après le gros entraînement jambes."
+   922	                    </p>
+   923	                  </div>
+   924	                  <button className="w-full py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-sm font-bold rounded-lg transition-colors mt-2">
+   925	                    Voir le rapport complet
+   926	                  </button>
+   927	                </div>
+   928	              </div>
+   929	            </div>
+   930	          )}
+   931	
+   932	
+   933	          {activeTab === 'historique' && (
+   934	            <div className="space-y-4">
+   935	              <h3 className="text-lg font-bold text-zinc-50 mb-4">Historique des modifications</h3>
+   936	              {clientHistory.map(log => (
+   937	                <div key={log.id} className="p-4 bg-zinc-950 border border-zinc-800 rounded-xl flex justify-between items-start">
+   938	                  <div>
+   939	                    <div className="flex items-center space-x-2 mb-1">
+   940	                      <span className="font-bold text-zinc-100">{log.authorName}</span>
+   941	                      <span className="text-xs text-zinc-500">• {log.date}</span>
+   942	                    </div>
+   943	                    <p className="text-zinc-300 text-sm">{log.description}</p>
+   944	                    {(log.oldValue || log.newValue) && (
+   945	                      <div className="mt-2 flex items-center space-x-2 text-xs font-mono bg-zinc-900 p-2 rounded inline-flex">
+   946	                        <span className="text-zinc-500 line-through">{log.oldValue}</span>
+   947	                        <span className="text-zinc-400">&rarr;</span>
+   948	                        <span className="text-emerald-400">{log.newValue}</span>
+   949	                      </div>
+   950	                    )}

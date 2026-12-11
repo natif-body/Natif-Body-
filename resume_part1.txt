@@ -1,0 +1,171 @@
+          {activeTab === 'resume' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-6">
+                <div>
+                  <h3 className="text-lg font-bold text-zinc-50 mb-4">Paramètres du Plan Alimentaire</h3>
+                  <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-5 space-y-6">
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                      <div>
+                        <label className="block text-xs text-zinc-500 font-medium mb-1">Poids (kg)</label>
+                        <input 
+                          type="number" 
+                          value={clientSettings.weightKg}
+                          onChange={(e) => handleUpdateSettings({ weightKg: Number(e.target.value) })}
+                          className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="block text-xs text-zinc-500 font-medium">Masse grasse (%)</label>
+                          <label className="flex items-center space-x-2 cursor-pointer">
+                            <input 
+                              type="checkbox" 
+                              checked={clientSettings.bodyFatPercent === undefined || clientSettings.bodyFatPercent === null}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  handleUpdateSettings({ bodyFatPercent: undefined as any });
+                                } else {
+                                  handleUpdateSettings({ bodyFatPercent: 15 });
+                                }
+                              }}
+                              className="rounded border-zinc-700 text-emerald-600 focus:ring-emerald-600 bg-zinc-900 w-3 h-3"
+                            />
+                            <span className="text-[10px] text-zinc-400">Inconnu</span>
+                          </label>
+                        </div>
+                        <input 
+                          type="number" step="0.1"
+                          value={clientSettings.bodyFatPercent || ''}
+                          disabled={clientSettings.bodyFatPercent === undefined || clientSettings.bodyFatPercent === null}
+                          onChange={(e) => handleUpdateSettings({ bodyFatPercent: Number(e.target.value) })}
+                          className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                          placeholder={clientSettings.bodyFatPercent === undefined || clientSettings.bodyFatPercent === null ? "Non renseigné" : ""}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs text-zinc-500 font-medium mb-1">Taille (cm)</label>
+                        <input 
+                          type="number" 
+                          value={clientSettings.heightCm || ''}
+                          onChange={(e) => handleUpdateSettings({ heightCm: Number(e.target.value) })}
+                          className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500"
+                          placeholder="Ex: 180"
+                        />
+                      </div>
+                      <div className="col-span-2 md:col-span-3">
+                        <label className="block text-xs text-zinc-500 font-medium mb-1 flex items-center text-emerald-500">
+                          <Wand2 className="w-3 h-3 mr-1" /> Calcul automatique (IA) : Objectif
+                        </label>
+                        <div className="flex gap-2">
+                          <select 
+                            value={clientSettings.dietIntensity || 'moderee'}
+                            onChange={(e) => { 
+                              const val = e.target.value;
+                              let newObjective = 'sèche';
+                              let newObjectiveDetails = '';
+                              if (val.startsWith('tres_peu_restrictive') || val === 'moderee' || val === 'tres_restrictive') {
+                                newObjective = 'sèche';
+                                newObjectiveDetails = val === 'tres_peu_restrictive' ? 'Très peu restrictive' : (val === 'moderee' ? 'Modérée' : 'Très restrictive');
+                              } else if (val === 'maintien_strict') {
+                                newObjective = 'maintien';
+                              } else if (val === 'pm_legere' || val === 'pm_intense') {
+                                newObjective = 'prise_de_masse';
+                                newObjectiveDetails = val === 'pm_legere' ? 'Légère' : 'Intense';
+                              }
+                              updateUser(currentClient.id, { 
+                                objective: newObjective as any, 
+                                objectiveDetails: newObjectiveDetails, 
+                                settings: { ...clientSettings, dietIntensity: val } 
+                              });
+                            }}
+                            className="flex-1 bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500"
+                          >
+                            <option value="tres_peu_restrictive">Sèche - Très peu restrictive</option>
+                            <option value="moderee">Sèche - Modérée</option>
+                            <option value="tres_restrictive">Sèche - Très restrictive (Agressif)</option>
+                            <option value="maintien_strict">Maintien calorique</option>
+                            <option value="pm_legere">Prise de masse - Légère</option>
+                            <option value="pm_intense">Prise de masse - Intense</option>
+                          </select>
+                          <button 
+                            onClick={async () => {
+                              try {
+                                const btn = document.getElementById('ai-calc-btn');
+                                if (btn) btn.innerHTML = '<svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>';
+                                
+                                const res = await fetch('/api/calculate-macros', {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ 
+                                    objective: clientSettings.dietIntensity || 'moderee',
+                                    weightKg: clientSettings.weightKg,
+                                    heightCm: clientSettings.heightCm,
+                                    intensity: clientSettings.dietIntensity || 'moderee'
+                                  })
+                                });
+                                if (res.ok) {
+                                  const data = await res.json();
+                                  const val = clientSettings.dietIntensity || 'moderee';
+                                  let newObjective = 'sèche';
+                                  let newObjectiveDetails = '';
+                                  if (val.startsWith('tres_peu_restrictive') || val === 'moderee' || val === 'tres_restrictive') {
+                                    newObjective = 'sèche';
+                                    newObjectiveDetails = val === 'tres_peu_restrictive' ? 'Très peu restrictive' : (val === 'moderee' ? 'Modérée' : 'Très restrictive');
+                                  } else if (val === 'maintien_strict') {
+                                    newObjective = 'maintien';
+                                  } else if (val === 'pm_legere' || val === 'pm_intense') {
+                                    newObjective = 'prise_de_masse';
+                                    newObjectiveDetails = val === 'pm_legere' ? 'Légère' : 'Intense';
+                                  }
+                                  
+                                  updateUser(currentClient.id, { 
+                                    objective: newObjective, 
+                                    objectiveDetails: newObjectiveDetails, 
+                                    settings: { ...clientSettings, dietIntensity: val, baseKcal: data.baseKcal, proteinTarget: data.proteinTarget, carbsTarget: data.carbsTarget, fatsTarget: data.fatsTarget } 
+                                  });
+                                }
+                              } catch (e) {}
+                              finally {
+                                const btn = document.getElementById('ai-calc-btn');
+                                if (btn) btn.innerHTML = 'Calculer & Appliquer';
+                              }
+                            }}
+                            id="ai-calc-btn"
+                            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-lg text-sm transition-colors whitespace-nowrap"
+                          >
+                            Calculer & Appliquer
+                          </button>
+
+                        </div>
+                      </div>
+                    </div>
+                    
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-4 border-t border-zinc-800">
+                        <div>
+                          <label className="block text-xs text-zinc-500 font-medium mb-1">Cible Calorique (kcal)</label>
+                          <input 
+                            type="number" 
+                            value={clientSettings.baseKcal || ''}
+                            onChange={(e) => handleKcalChange(Number(e.target.value))}
+                            className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500"
+                          />
+                          {totalMacroKcal > 0 && Math.abs(totalMacroKcal - (clientSettings.baseKcal || 0)) > 50 && (
+                            <p className="text-xs text-amber-500 mt-1.5">Total macros: ~{Math.round(totalMacroKcal)} kcal</p>
+                          )}
+                        </div>
+                        <div>
+                          <label className="block text-xs text-zinc-500 font-medium mb-1">Cible Protéines (g)</label>
+                          <input 
+                            type="number" 
+                            value={clientSettings.proteinTarget || ''}
+                            onChange={(e) => handleUpdateSettings({ proteinTarget: Number(e.target.value) })}
+                            className="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-zinc-50 text-sm focus:ring-emerald-500 focus:border-emerald-500"
+                          />
+                          {totalMacroKcal > 0 && <p className="text-xs text-zinc-400 mt-1.5 flex items-center"><span className="w-2 h-2 rounded-full bg-emerald-500 mr-1.5"></span>{proteinPercent}% des calories</p>}
+                        </div>
+                        <div>
+                          <label className="block text-xs text-zinc-500 font-medium mb-1">Cible Glucides (g)</label>
+                          <input 
+                            type="number" 
+                            value={clientSettings.carbsTarget || ''}
+                            onChange={(e) => handleUpdateSettings({ carbsTarget: Number(e.target.value) })}

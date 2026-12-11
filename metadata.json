@@ -1,0 +1,10 @@
+{
+  "name": "NutriCoaching",
+  "description": "Application globale du club Natif Body : bilan de forme, coaching sportif, suivi des entraînements et module NutriCoaching.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
