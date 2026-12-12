@@ -31,6 +31,9 @@ export interface SportQuestionnaireData {
   connaissanceAppareils: string;
   suiviProgrammePrecedent: string;
   activitesActuelles: string;
+  aisanceSalle?: string;
+  niveauSuivi?: string;
+  sportPrepa?: string;
 
   // Préférences
   typesEntrainement: string[];

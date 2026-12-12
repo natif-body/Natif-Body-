@@ -2023,7 +2023,7 @@ export const ClientProfile: React.FC<Props> = ({ client, onBack }) => {
                           <span className="text-white font-bold">{currentClient.sportQuestionnaire.dureeSeance}</span>
                         </div>
                         <div className="bg-zinc-950 p-3 rounded-xl border border-zinc-800">
-                          <span className="text-zinc-500 block text-[10px] uppercase font-bold">Format</span>
+                          <span className="text-zinc-500 block text-[10px] uppercase font-bold">Types de séance</span>
                           <span className="text-white font-bold truncate block">{currentClient.sportQuestionnaire.formatSeances || 'Équilibré'}</span>
                         </div>
                         <div className="bg-zinc-950 p-3 rounded-xl border border-zinc-800">
@@ -2044,6 +2044,21 @@ export const ClientProfile: React.FC<Props> = ({ client, onBack }) => {
                           <span className="text-white font-semibold">{currentClient.sportQuestionnaire.pratiqueMusculation}</span>
                         </div>
                       </div>
+
+                      {(currentClient.sportQuestionnaire.aisanceSalle || currentClient.sportQuestionnaire.niveauSuivi || currentClient.sportQuestionnaire.sportPrepa) && (
+                        <div className="bg-zinc-950 p-3 rounded-xl border border-zinc-800 space-y-1">
+                          <span className="text-zinc-500 block text-[10px] uppercase font-bold">Profil & accompagnement</span>
+                          {currentClient.sportQuestionnaire.aisanceSalle && (
+                            <p className="text-zinc-300">En salle : <strong className="text-white">{currentClient.sportQuestionnaire.aisanceSalle}</strong></p>
+                          )}
+                          {currentClient.sportQuestionnaire.niveauSuivi && (
+                            <p className="text-zinc-300">Suivi attendu : <strong className="text-white">{currentClient.sportQuestionnaire.niveauSuivi}</strong></p>
+                          )}
+                          {currentClient.sportQuestionnaire.sportPrepa && (
+                            <p className="text-zinc-300">Prépa physique : <strong className="text-white">{currentClient.sportQuestionnaire.sportPrepa}</strong></p>
+                          )}
+                        </div>
+                      )}
 
                       {currentClient.sportQuestionnaire.prioritesSanteBienEtre && currentClient.sportQuestionnaire.prioritesSanteBienEtre.length > 0 && (
                         <div className="bg-emerald-500/5 p-3 rounded-xl border border-emerald-500/20">

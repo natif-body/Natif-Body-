@@ -61,6 +61,29 @@ const DOMICILE_OPTIONS: {
   }
 ];
 
+const Q: React.FC<{ label: string; hint?: string }> = ({ label, hint }) => (
+  <div className="mb-2">
+    <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block">
+      {label} <span className="text-emerald-400">*</span>
+    </label>
+    {hint && <span className="text-[11px] text-zinc-500 block mt-0.5">{hint}</span>}
+  </div>
+);
+
+const Pill: React.FC<{ active: boolean; onClick: () => void; full?: boolean; children: React.ReactNode }> = ({ active, onClick, full, children }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={`${full ? 'w-full text-left' : 'text-center'} py-2.5 px-3 rounded-xl text-xs font-bold transition-all border ${
+      active
+        ? 'bg-emerald-500 text-zinc-950 border-emerald-400 shadow-md shadow-emerald-500/20'
+        : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-700'
+    }`}
+  >
+    {children}
+  </button>
+);
+
 const inferInitialDomicileOption = (
   existing?: SportQuestionnaireData
 ): 'oui_domicile_exterieur' | 'oui_domicile' | 'oui_exterieur' | 'non' => {
@@ -84,57 +107,64 @@ export const SportQuestionnaireModal: React.FC<SportQuestionnaireModalProps> = (
   const existing = user.sportQuestionnaire;
   const bilan = user.bilanDeForme;
 
-  // Form State
-  const [dureeSeance, setDureeSeance] = useState<string>(existing?.dureeSeance || '1h00');
-  const [programmeDomicileExterieur, setProgrammeDomicileExterieur] = useState<
-    'oui_domicile_exterieur' | 'oui_domicile' | 'oui_exterieur' | 'non'
-  >(() => inferInitialDomicileOption(existing));
-  const [joursPrivilegies, setJoursPrivilegies] = useState<string[]>(
-    existing?.joursPrivilegies ||
-      (bilan?.disponibilites
-        ? Object.entries(bilan.disponibilites)
-            .filter(([, slots]) => Array.isArray(slots) && slots.length > 0)
-            .map(([day]) => day)
-        : ['Lundi', 'Mercredi', 'Vendredi'])
-  );
-  const [formatSeances, setFormatSeances] = useState<string>(existing?.formatSeances || 'Équilibrées');
+  // ---- Profil issu du bilan de forme (pour adapter les questions) ----
+  const objectifs: string[] = bilan?.resultatsRecherches || [];
+  const ressentis: string[] = bilan?.ressentis || [];
+  const hasObj = (...keys: string[]) => objectifs.some(o => keys.some(k => o.toLowerCase().includes(k)));
+  const wantsSanteBienEtre = hasObj('sport, santé et bien-être');
+  const wantsPrepa = hasObj('préparation physique');
+  const wantsPosture = hasObj('posture', 'musculature profonde');
+  const wantsForce = hasObj('muscler', 'plus fort', 'transformer physiquement');
+  const hasContraintes = !!bilan && !bilan.aucuneContrainte && !!bilan.contraintesPhysiquesDetails;
+  const fragileProfile =
+    bilan?.conditionPhysique === 'Mauvaise' || ressentis.includes('Problèmes de santé') || wantsSanteBienEtre;
+  const showMobilite = wantsPosture || wantsSanteBienEtre || hasContraintes || ressentis.includes('Stress');
 
-  // Expérience en renforcement
-  const [pratiqueRenforcement, setPratiqueRenforcement] = useState<string>(
-    existing?.pratiqueMusculation || 'Débutant complet'
-  );
-  const [connaissanceAppareils, setConnaissanceAppareils] = useState<string>(
-    existing?.connaissanceAppareils || 'Un peu'
-  );
-  const [suiviProgrammePrecedent, setSuiviProgrammePrecedent] = useState<string>(
-    existing?.suiviProgrammePrecedent || 'Non'
-  );
+  const SEANCE_TYPES: { id: string; desc: string; show: boolean }[] = [
+    { id: 'Renforcement musculaire', desc: 'Machines guidées et charges libres (haltères, barres, poulies)', show: true },
+    { id: 'Cardio', desc: 'Vélo, rameur, tapis, ski-erg… pour le souffle et la dépense', show: true },
+    { id: 'Circuit training', desc: 'Renfo + cardio enchaînés, rythmé, grosse dépense énergétique', show: true },
+    { id: 'Séances équilibrées', desc: 'Un mélange de renfo, cardio et mobilité dans la même séance', show: true },
+    { id: 'Force & performance', desc: 'Charges plus lourdes, progression chiffrée séance après séance', show: wantsForce },
+    { id: 'Préparation physique', desc: 'Travail spécifique pour ton sport : explosivité, endurance, prévention des blessures', show: wantsPrepa },
+    { id: 'Mobilité & assouplissement', desc: 'Amplitude, étirements, relâchement des tensions', show: showMobilite },
+    { id: 'Posture & gainage', desc: 'Renforcement profond, dos, ceinture abdominale', show: wantsPosture || hasContraintes },
+    { id: 'Reprise en douceur', desc: 'Intensité progressive, on construit les bases sans brusquer le corps', show: fragileProfile },
+    { id: 'Cours collectifs du club', desc: 'Boxe, Bootcamp, CAF, Pilates, Yoga, TRX Control, Natif Training', show: true },
+  ];
+  const seanceTypes = SEANCE_TYPES.filter(t => t.show);
+
+  // Form State (aucune réponse pré-remplie : la personne choisit tout)
+  const [dureeSeance, setDureeSeance] = useState<string>(existing?.dureeSeance || '');
+  const [programmeDomicileExterieur, setProgrammeDomicileExterieur] = useState<
+    'oui_domicile_exterieur' | 'oui_domicile' | 'oui_exterieur' | 'non' | ''
+  >(existing?.programmeDomicileExterieur || '');
+  const [joursPrivilegies, setJoursPrivilegies] = useState<string[]>(existing?.joursPrivilegies || []);
+
+  // Expérience
+  const [pratiqueRenforcement, setPratiqueRenforcement] = useState<string>(existing?.pratiqueMusculation || '');
+  const [connaissanceAppareils, setConnaissanceAppareils] = useState<string>(existing?.connaissanceAppareils || '');
+  const [suiviProgrammePrecedent, setSuiviProgrammePrecedent] = useState<string>(existing?.suiviProgrammePrecedent || '');
   const [activitesActuelles, setActivitesActuelles] = useState<string>(
     existing?.activitesActuelles || bilan?.activitePhysiqueDetails || ''
   );
+  const [aisanceSalle, setAisanceSalle] = useState<string>(existing?.aisanceSalle || '');
+  const [niveauSuivi, setNiveauSuivi] = useState<string>(existing?.niveauSuivi || '');
+  const [sportPrepa, setSportPrepa] = useState<string>(existing?.sportPrepa || '');
 
-  // Préférences & Santé / Bien-être
-  const [typesEntrainement, setTypesEntrainement] = useState<string[]>(
-    existing?.typesEntrainement || [
-      'Santé, bien-être & vitalité',
-      'Renforcement musculaire & tonification'
-    ]
-  );
-  const [prioritesSanteBienEtre, setPrioritesSanteBienEtre] = useState<string[]>(
-    existing?.prioritesSanteBienEtre || [
-      'Retrouver de l’énergie et un meilleur sommeil',
-      'Protéger mon dos et mes articulations'
-    ]
-  );
-  const [appareilsPreferes, setAppareilsPreferes] = useState<string[]>(
-    existing?.appareilsPreferes || ['Machines guidées', 'Haltères', 'Poids de corps']
-  );
+  // Préférences
+  const [typesEntrainement, setTypesEntrainement] = useState<string[]>(existing?.typesEntrainement || []);
+  const [prioritesSanteBienEtre, setPrioritesSanteBienEtre] = useState<string[]>(existing?.prioritesSanteBienEtre || []);
+  const [appareilsPreferes, setAppareilsPreferes] = useState<string[]>(existing?.appareilsPreferes || []);
   const [exercicesRefuses, setExercicesRefuses] = useState<string>(existing?.exercicesRefuses || '');
-  const [inclureCardio, setInclureCardio] = useState<string>(
-    existing?.inclureCardio || 'Uniquement 5-10 min en échauffement'
-  );
-  const [inclureMobilite, setInclureMobilite] = useState<string>(
-    existing?.inclureMobilite || 'Oui systématiquement'
+  const [inclureCardio, setInclureCardio] = useState<string>(existing?.inclureCardio || '');
+  const [inclureMobilite, setInclureMobilite] = useState<string>(existing?.inclureMobilite || '');
+  const [formErrors, setFormErrors] = useState<string[]>([]);
+
+  const choseCardio = typesEntrainement.some(t => t === 'Cardio' || t === 'Circuit training');
+  const choseMobilite = typesEntrainement.includes('Mobilité & assouplissement');
+  const choseMachines = typesEntrainement.some(t =>
+    ['Renforcement musculaire', 'Force & performance', 'Circuit training', 'Séances équilibrées', 'Posture & gainage', 'Préparation physique'].includes(t)
   );
 
   // Niveau / Repères (facultatif)
@@ -164,25 +194,27 @@ export const SportQuestionnaireModal: React.FC<SportQuestionnaireModalProps> = (
   const [isSubmittedSuccess, setIsSubmittedSuccess] = useState<boolean>(false);
   const [isDraftSaved, setIsDraftSaved] = useState<boolean>(false);
 
-  const selectedLieuOption =
-    DOMICILE_OPTIONS.find(opt => opt.id === programmeDomicileExterieur) || DOMICILE_OPTIONS[0];
+  const selectedLieuOption = DOMICILE_OPTIONS.find(opt => opt.id === programmeDomicileExterieur);
 
   const buildData = (): SportQuestionnaireData => ({
     dureeSeance,
-    lieuEntrainement: selectedLieuOption.lieuLabel,
-    programmeDomicileExterieur,
+    lieuEntrainement: selectedLieuOption?.lieuLabel || '',
+    programmeDomicileExterieur: programmeDomicileExterieur || undefined,
     joursPrivilegies,
-    formatSeances,
+    formatSeances: typesEntrainement.join(', '),
     pratiqueMusculation: pratiqueRenforcement,
     connaissanceAppareils,
     suiviProgrammePrecedent,
     activitesActuelles,
+    aisanceSalle,
+    niveauSuivi,
+    sportPrepa: wantsPrepa ? sportPrepa : undefined,
     typesEntrainement,
-    prioritesSanteBienEtre,
-    appareilsPreferes,
+    prioritesSanteBienEtre: wantsSanteBienEtre ? prioritesSanteBienEtre : [],
+    appareilsPreferes: choseMachines ? appareilsPreferes : [],
     exercicesRefuses,
-    inclureCardio,
-    inclureMobilite,
+    inclureCardio: choseCardio ? 'Oui, inclus dans mes séances' : inclureCardio,
+    inclureMobilite: choseMobilite ? 'Oui systématiquement' : inclureMobilite,
     chargesReference: {
       developpeCouche,
       squat,
@@ -204,8 +236,30 @@ export const SportQuestionnaireModal: React.FC<SportQuestionnaireModalProps> = (
     }, 1000);
   };
 
+  const missingAnswers = (): string[] => {
+    const m: string[] = [];
+    if (!dureeSeance) m.push('Temps disponible par séance');
+    if (!programmeDomicileExterieur) m.push('Programme complémentaire domicile / extérieur');
+    if (joursPrivilegies.length === 0) m.push('Jours à privilégier');
+    if (typesEntrainement.length === 0) m.push('Type de séance préféré');
+    if (!pratiqueRenforcement) m.push('Expérience en renforcement musculaire');
+    if (!connaissanceAppareils) m.push('Connaissance des appareils et mouvements');
+    if (!suiviProgrammePrecedent) m.push('Programme suivi auparavant');
+    if (!aisanceSalle) m.push('Aisance en salle de sport');
+    if (!niveauSuivi) m.push("Niveau d'accompagnement souhaité");
+    if (wantsPrepa && !sportPrepa.trim()) m.push('Sport et échéance de ta préparation physique');
+    if (wantsSanteBienEtre && prioritesSanteBienEtre.length === 0) m.push('Priorités sport-santé & bien-être');
+    if (choseMachines && appareilsPreferes.length === 0) m.push('Équipements préférés');
+    if (!choseCardio && !inclureCardio) m.push('Place du cardio');
+    if (!choseMobilite && !inclureMobilite) m.push('Place de la mobilité / des étirements');
+    return m;
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const missing = missingAnswers();
+    setFormErrors(missing);
+    if (missing.length > 0) return;
     saveSportQuestionnaire(user.id, buildData(), false);
     if (unifiedMode && onNextToNutrition) {
       onNextToNutrition();
@@ -256,7 +310,7 @@ export const SportQuestionnaireModal: React.FC<SportQuestionnaireModalProps> = (
           <p className="text-zinc-300 text-sm leading-relaxed mb-4 font-medium bg-zinc-950/60 p-4 rounded-2xl border border-zinc-800">
             Tes informations ont bien été transmises à ton coach. Il va maintenant choisir et valider ton programme sportif au club.
           </p>
-          {programmeDomicileExterieur !== 'non' && (
+          {programmeDomicileExterieur && programmeDomicileExterieur !== 'non' && (
             <div className="mb-6 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-3.5 text-xs text-emerald-300 font-semibold flex items-center justify-center gap-2">
               <Home className="w-4 h-4 shrink-0" />
               <span>Ton programme complémentaire Domicile & Extérieur est déjà ajouté à ton espace !</span>
@@ -316,45 +370,63 @@ export const SportQuestionnaireModal: React.FC<SportQuestionnaireModalProps> = (
         </div>
       </div>
 
-      {/* 1. ORGANISATION DES SÉANCES & OPTION DOMICILE / EXTÉRIEUR */}
-      <div className="space-y-4">
+      {/* 1. ORGANISATION DES SÉANCES */}
+      <div className="space-y-5">
         <div className="flex items-center space-x-2 text-white font-bold text-base pb-2 border-b border-zinc-800">
           <Clock className="w-5 h-5 text-emerald-400" />
           <span>1. Organisation de tes séances</span>
         </div>
 
         <div>
-          <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-2">
-            Combien de temps peux-tu consacrer à une séance au club ?
-          </label>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {['45 min', '1h00', '1h15', '1h30'].map(d => (
-              <button
-                type="button"
-                key={d}
-                onClick={() => setDureeSeance(d)}
-                className={`py-2.5 px-3 rounded-xl text-xs font-bold transition-all border ${
-                  dureeSeance === d
-                    ? 'bg-emerald-500 text-zinc-950 border-emerald-400 shadow-md shadow-emerald-500/20'
-                    : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-700'
-                }`}
-              >
-                {d}
-              </button>
+          <Q label="Combien de temps peux-tu consacrer à une séance au club ?" />
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            {['30 min', '45 min', '1h', '1h15', '1h30 ou plus'].map(d => (
+              <Pill key={d} active={dureeSeance === d} onClick={() => setDureeSeance(d)}>{d}</Pill>
             ))}
           </div>
         </div>
 
-        {/* QUESTION DOMICILE & EXTÉRIEUR */}
+        <div>
+          <Q label="Quels jours veux-tu privilégier dans la semaine ?" hint="Plusieurs choix possibles" />
+          <div className="flex flex-wrap gap-2">
+            {allDays.map(day => (
+              <Pill key={day} active={joursPrivilegies.includes(day)} onClick={() => toggleDay(day)}>{day}</Pill>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <Q label="Quel type de séance préfères-tu ?" hint="Plusieurs choix possibles — proposés selon ton bilan de forme" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {seanceTypes.map(t => {
+              const sel = typesEntrainement.includes(t.id);
+              return (
+                <button
+                  type="button"
+                  key={t.id}
+                  onClick={() => toggleType(t.id)}
+                  className={`p-3 rounded-xl text-left transition-all border-2 flex items-start justify-between gap-2 ${
+                    sel ? 'bg-emerald-500/15 border-emerald-500' : 'bg-zinc-900/90 border-zinc-800 hover:border-zinc-700'
+                  }`}
+                >
+                  <div>
+                    <span className="text-xs font-black block text-white">{t.id}</span>
+                    <span className="text-[11px] text-zinc-400 mt-0.5 block leading-snug">{t.desc}</span>
+                  </div>
+                  {sel && <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <div className="bg-emerald-500/5 border border-emerald-500/25 rounded-2xl p-4 space-y-3">
           <div className="flex items-start gap-2.5">
             <Home className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
             <div>
-              <label className="text-xs font-bold text-white uppercase tracking-wider block">
-                Souhaites-tu également recevoir une programmation complémentaire à faire à ton domicile et/ou en extérieur ?
-              </label>
-              <p className="text-[11px] text-zinc-400 mt-0.5">
-                Si oui, un programme généraliste adapté à ton objectif sera ajouté directement dans ton espace membre en plus de ton suivi au club.
+              <Q label="Souhaites-tu aussi un programme complémentaire à faire chez toi et/ou en extérieur ?" />
+              <p className="text-[11px] text-zinc-400 -mt-1">
+                Si oui, un programme adapté à ton objectif sera ajouté dans ton espace, en plus de ton suivi au club.
               </p>
             </div>
           </div>
@@ -382,318 +454,173 @@ export const SportQuestionnaireModal: React.FC<SportQuestionnaireModalProps> = (
             })}
           </div>
         </div>
-
-        <div>
-          <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-2">
-            Quels jours veux-tu privilégier dans la semaine ?
-          </label>
-          <div className="flex flex-wrap gap-2">
-            {allDays.map(day => {
-              const isSelected = joursPrivilegies.includes(day);
-              return (
-                <button
-                  type="button"
-                  key={day}
-                  onClick={() => toggleDay(day)}
-                  className={`py-2 px-3.5 rounded-xl text-xs font-bold transition-all border ${
-                    isSelected
-                      ? 'bg-emerald-500 text-zinc-950 border-emerald-400'
-                      : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:border-zinc-700'
-                  }`}
-                >
-                  {day}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div>
-          <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-2">
-            Quel rythme de séance préfères-tu ?
-          </label>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            {['Courtes et dynamiques', 'Plus longues et progressives', 'Équilibrées'].map(fmt => (
-              <button
-                type="button"
-                key={fmt}
-                onClick={() => setFormatSeances(fmt)}
-                className={`py-2.5 px-3 rounded-xl text-xs font-bold transition-all border ${
-                  formatSeances === fmt
-                    ? 'bg-emerald-500 text-zinc-950 border-emerald-400'
-                    : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-700'
-                }`}
-              >
-                {fmt}
-              </button>
-            ))}
-          </div>
-        </div>
       </div>
 
-      {/* 2. EXPÉRIENCE SPORTIVE & RENFORCEMENT */}
-      <div className="space-y-4">
+      {/* 2. EXPÉRIENCE & ACCOMPAGNEMENT */}
+      <div className="space-y-5">
         <div className="flex items-center space-x-2 text-white font-bold text-base pb-2 border-b border-zinc-800">
           <Award className="w-5 h-5 text-emerald-400" />
-          <span>2. Ton expérience en renforcement</span>
+          <span>2. Ton expérience & ton accompagnement</span>
         </div>
 
         <div>
-          <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-2">
-            As-tu déjà pratiqué le renforcement musculaire ?
-          </label>
+          <Q label="As-tu déjà pratiqué le renforcement musculaire ?" />
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-            {[
-              'Débutant complet',
-              'Moins de 6 mois',
-              '6 mois à 2 ans',
-              '2 ans à 5 ans',
-              'Plus de 5 ans'
-            ].map(exp => (
-              <button
-                type="button"
-                key={exp}
-                onClick={() => setPratiqueRenforcement(exp)}
-                className={`py-2.5 px-2 rounded-xl text-xs font-bold transition-all border text-center ${
-                  pratiqueRenforcement === exp
-                    ? 'bg-emerald-500 text-zinc-950 border-emerald-400'
-                    : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-700'
-                }`}
-              >
-                {exp}
-              </button>
+            {['Jamais', 'Moins de 6 mois', '6 mois à 2 ans', '2 à 5 ans', 'Plus de 5 ans'].map(exp => (
+              <Pill key={exp} active={pratiqueRenforcement === exp} onClick={() => setPratiqueRenforcement(exp)}>{exp}</Pill>
             ))}
           </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-2">
-              Connais-tu les principaux appareils et mouvements ?
-            </label>
+            <Q label="Connais-tu les principaux appareils et mouvements ?" />
             <div className="grid grid-cols-3 gap-2">
               {['Oui, très bien', 'Un peu', 'Pas du tout'].map(c => (
-                <button
-                  type="button"
-                  key={c}
-                  onClick={() => setConnaissanceAppareils(c)}
-                  className={`py-2 px-2 rounded-xl text-xs font-bold transition-all border ${
-                    connaissanceAppareils === c
-                      ? 'bg-emerald-500 text-zinc-950 border-emerald-400'
-                      : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-700'
-                  }`}
-                >
-                  {c}
-                </button>
+                <Pill key={c} active={connaissanceAppareils === c} onClick={() => setConnaissanceAppareils(c)}>{c}</Pill>
               ))}
             </div>
           </div>
-
           <div>
-            <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-2">
-              Suivais-tu auparavant un programme précis ?
-            </label>
+            <Q label="Suivais-tu auparavant un programme précis ?" />
             <div className="grid grid-cols-2 gap-2">
-              {['Oui', 'Non'].map(s => (
-                <button
-                  type="button"
-                  key={s}
-                  onClick={() => setSuiviProgrammePrecedent(s)}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all border ${
-                    suiviProgrammePrecedent === s
-                      ? 'bg-emerald-500 text-zinc-950 border-emerald-400'
-                      : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-700'
-                  }`}
-                >
-                  {s}
-                </button>
+              {['Oui', 'Non'].map(v => (
+                <Pill key={v} active={suiviProgrammePrecedent === v} onClick={() => setSuiviProgrammePrecedent(v)}>{v}</Pill>
               ))}
             </div>
           </div>
         </div>
 
         <div>
+          <Q label="Comment te sens-tu dans une salle de sport ?" />
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {[
+              'À l’aise, j’ai mes habitudes',
+              'Un peu perdu(e), j’ai besoin d’être guidé(e)',
+              'Pas à l’aise, la salle m’intimide'
+            ].map(v => (
+              <Pill key={v} active={aisanceSalle === v} onClick={() => setAisanceSalle(v)}>{v}</Pill>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <Q label="Quel niveau d’accompagnement attends-tu de ton coach ?" />
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {[
+              'Un programme clair, et je suis autonome',
+              'Être guidé(e) avec des points réguliers',
+              'Un suivi très précis : charges, mesures, ajustements chaque semaine'
+            ].map(v => (
+              <Pill key={v} active={niveauSuivi === v} onClick={() => setNiveauSuivi(v)}>{v}</Pill>
+            ))}
+          </div>
+        </div>
+
+        {wantsPrepa && (
+          <div>
+            <Q label="Pour quel sport te prépares-tu, et as-tu une échéance ?" hint="Tu as choisi la préparation physique dans ton bilan" />
+            <input
+              type="text"
+              value={sportPrepa}
+              onChange={e => setSportPrepa(e.target.value)}
+              placeholder="Ex : trail de 30 km en juin, saison de foot en septembre…"
+              className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500"
+            />
+          </div>
+        )}
+
+        <div>
           <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-1">
-            Quelles autres activités pratiques-tu actuellement ? (facultatif)
+            Quelles autres activités pratiques-tu actuellement ? <span className="normal-case text-zinc-500 font-medium">(facultatif)</span>
           </label>
           <input
             type="text"
             value={activitesActuelles}
             onChange={e => setActivitesActuelles(e.target.value)}
-            placeholder="Ex : Marche, vélo, natation, pilates, padel, aucune..."
+            placeholder="Laisse vide si aucune"
             className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500"
           />
         </div>
       </div>
 
-      {/* 3. SANTÉ, BIEN-ÊTRE & PRÉFÉRENCES D'ENTRAÎNEMENT */}
-      <div className="space-y-4">
+      {/* 3. PRÉFÉRENCES D'ENTRAÎNEMENT */}
+      <div className="space-y-5">
         <div className="flex items-center space-x-2 text-white font-bold text-base pb-2 border-b border-zinc-800">
           <Heart className="w-5 h-5 text-emerald-400" />
-          <span>3. Santé, bien-être & types d’entraînement</span>
+          <span>3. Tes préférences d’entraînement</span>
         </div>
 
-        <div className="bg-zinc-900/60 border border-zinc-800 rounded-2xl p-4 space-y-3">
-          <label className="text-xs font-bold text-emerald-400 uppercase tracking-wider block">
-            Dans une démarche sport-santé, qu’est-ce qui compte le plus pour ton bien-être ?
-          </label>
-          <div className="flex flex-wrap gap-2">
-            {[
-              'Retrouver de l’énergie et un meilleur sommeil',
-              'Protéger mon dos et mes articulations',
-              'Réduire le stress et les tensions du quotidien',
-              'Améliorer ma posture et mon équilibre',
-              'Gagner en souffle et en vitalité',
-              'Prendre un vrai moment de bien-être pour moi'
-            ].map(item => {
-              const isSel = prioritesSanteBienEtre.includes(item);
-              return (
-                <button
-                  type="button"
-                  key={item}
-                  onClick={() => toggleSante(item)}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all border ${
-                    isSel
-                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500'
-                      : 'bg-zinc-950/70 text-zinc-400 border-zinc-800 hover:border-zinc-700'
-                  }`}
-                >
-                  {item}
-                </button>
-              );
-            })}
+        {wantsSanteBienEtre && (
+          <div className="bg-zinc-900/60 border border-zinc-800 rounded-2xl p-4">
+            <Q label="Dans ta démarche sport-santé, qu’est-ce qui compte le plus pour toi ?" hint="Plusieurs choix possibles" />
+            <div className="flex flex-wrap gap-2">
+              {[
+                'Retrouver de l’énergie et un meilleur sommeil',
+                'Protéger mon dos et mes articulations',
+                'Réduire le stress et les tensions du quotidien',
+                'Améliorer ma posture et mon équilibre',
+                'Gagner en souffle et en vitalité',
+                'Prendre un vrai moment de bien-être pour moi'
+              ].map(item => (
+                <Pill key={item} active={prioritesSanteBienEtre.includes(item)} onClick={() => toggleSante(item)}>{item}</Pill>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
-        <div>
-          <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-2">
-            Quels types d’entraînement apprécies-tu ? (plusieurs choix possibles)
-          </label>
-          <div className="flex flex-wrap gap-2">
-            {[
-              'Santé, bien-être & vitalité',
-              'Renforcement musculaire & tonification',
-              'Mobilité, posture & soulagement des tensions',
-              'Cardio doux & remise en souffle',
-              'Circuit training & dépense énergétique',
-              'Force & progression encadrée'
-            ].map(t => {
-              const isSel = typesEntrainement.includes(t);
-              return (
-                <button
-                  type="button"
-                  key={t}
-                  onClick={() => toggleType(t)}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all border ${
-                    isSel
-                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500'
-                      : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:border-zinc-700'
-                  }`}
-                >
-                  {t}
-                </button>
-              );
-            })}
+        {choseMachines && (
+          <div>
+            <Q label="Quels équipements préfères-tu utiliser ?" hint="Plusieurs choix possibles" />
+            <div className="flex flex-wrap gap-2">
+              {[
+                'Machines guidées',
+                'Charges libres (haltères, barres)',
+                'Poulies et câbles',
+                'Élastiques & petit matériel',
+                'Poids de corps',
+                'Pas de préférence, je fais confiance à mon coach'
+              ].map(a => (
+                <Pill key={a} active={appareilsPreferes.includes(a)} onClick={() => toggleAppareil(a)}>{a}</Pill>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
-        <div>
-          <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-2">
-            Quels appareils ou équipements préfères-tu utiliser ?
-          </label>
-          <div className="flex flex-wrap gap-2">
-            {[
-              'Machines guidées',
-              'Haltères',
-              'Poulies et câbles',
-              'Élastiques & petit matériel',
-              'Poids de corps'
-            ].map(a => {
-              const isSel = appareilsPreferes.includes(a);
-              return (
-                <button
-                  type="button"
-                  key={a}
-                  onClick={() => toggleAppareil(a)}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all border ${
-                    isSel
-                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500'
-                      : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:border-zinc-700'
-                  }`}
-                >
-                  {a}
-                </button>
-              );
-            })}
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {!choseCardio && (
+            <div>
+              <Q label="Quelle place pour le cardio ?" />
+              <div className="space-y-1.5">
+                {['Aucun', 'Juste en échauffement (5-10 min)', '15-20 min en fin de séance', 'Des séances cardio dédiées'].map(c => (
+                  <Pill key={c} full active={inclureCardio === c} onClick={() => setInclureCardio(c)}>{c}</Pill>
+                ))}
+              </div>
+            </div>
+          )}
+          {!choseMobilite && (
+            <div>
+              <Q label="Quelle place pour la mobilité et les étirements ?" />
+              <div className="space-y-1.5">
+                {['À chaque séance', 'De temps en temps', 'Seulement si mon coach le juge utile'].map(m => (
+                  <Pill key={m} full active={inclureMobilite === m} onClick={() => setInclureMobilite(m)}>{m}</Pill>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         <div>
           <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-1">
-            Existe-t-il des exercices que tu ne souhaites pas faire ? (facultatif)
+            Y a-t-il des exercices que tu ne veux pas faire ? <span className="normal-case text-zinc-500 font-medium">(facultatif)</span>
           </label>
           <input
             type="text"
             value={exercicesRefuses}
             onChange={e => setExercicesRefuses(e.target.value)}
-            placeholder="Ex : Pas de sauts, éviter les mouvements au-dessus de la tête..."
+            placeholder="Ex : pas de sauts, rien au-dessus de la tête…"
             className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500"
           />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-2">
-              Souhaites-tu inclure du cardio ?
-            </label>
-            <div className="space-y-1.5">
-              {[
-                'Non',
-                'Uniquement 5-10 min en échauffement',
-                '15-20 min en fin de séance',
-                'Séances cardio dédiées'
-              ].map(c => (
-                <button
-                  type="button"
-                  key={c}
-                  onClick={() => setInclureCardio(c)}
-                  className={`w-full py-2 px-3 rounded-xl text-xs font-bold transition-all border text-left ${
-                    inclureCardio === c
-                      ? 'bg-emerald-500 text-zinc-950 border-emerald-400'
-                      : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-700'
-                  }`}
-                >
-                  {c}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-2">
-              Souhaites-tu inclure de la mobilité ou des étirements ?
-            </label>
-            <div className="space-y-1.5">
-              {[
-                'Oui systématiquement',
-                'Uniquement si nécessaire',
-                'Non pas de préférence'
-              ].map(m => (
-                <button
-                  type="button"
-                  key={m}
-                  onClick={() => setInclureMobilite(m)}
-                  className={`w-full py-2 px-3 rounded-xl text-xs font-bold transition-all border text-left ${
-                    inclureMobilite === m
-                      ? 'bg-emerald-500 text-zinc-950 border-emerald-400'
-                      : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-700'
-                  }`}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
       </div>
 
@@ -832,6 +759,13 @@ export const SportQuestionnaireModal: React.FC<SportQuestionnaireModalProps> = (
           </div>
         )}
       </div>
+
+      {formErrors.length > 0 && (
+        <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-xs text-red-300 space-y-1">
+          <p className="font-bold text-red-200">Il reste {formErrors.length} réponse{formErrors.length > 1 ? 's' : ''} à donner :</p>
+          <ul className="list-disc pl-5">{formErrors.map(f => <li key={f}>{f}</li>)}</ul>
+        </div>
+      )}
 
       {/* FOOTER ACTIONS */}
       {unifiedMode ? (
