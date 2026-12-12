@@ -635,7 +635,7 @@ export const SportQuestionnaireModal: React.FC<SportQuestionnaireModalProps> = (
             type="text"
             value={activitesActuelles}
             onChange={e => setActivitesActuelles(e.target.value)}
-            placeholder="Laisse vide si aucune"
+            placeholder="Ex : natation, padel, course à pied, vélo, yoga…"
             className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500"
           />
         </div>
