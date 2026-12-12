@@ -20,7 +20,7 @@ export const BilanDeFormeWizard: React.FC<Props> = ({ onComplete, onCancel, onDi
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const totalSteps = 17;
+  const totalSteps = 16;
 
   // --- State for all steps ---
   const [conditionPhysique, setConditionPhysique] = useState<'Mauvaise' | 'Moyenne' | 'Excellente' | ''>('');
@@ -36,15 +36,12 @@ export const BilanDeFormeWizard: React.FC<Props> = ({ onComplete, onCancel, onDi
   const [tabac, setTabac] = useState('Tous les jours');
   const [alimentationType, setAlimentationType] = useState('Désordonnée');
   const [alimentationContraintes, setAlimentationContraintes] = useState('Aucune');
-  const [activitePhysiqueNiveau, setActivitePhysiqueNiveau] = useState('Léger');
-  const [activitePhysiqueDetails, setActivitePhysiqueDetails] = useState('Vélo et marche');
 
   const [declic, setDeclic] = useState('');
   const [resultatsRecherches, setResultatsRecherches] = useState<string[]>([]);
   const [objectifPrioritaire, setObjectifPrioritaire] = useState('');
   const [premiersResultatsDelai, setPremiersResultatsDelai] = useState('');
   const [impactAttendu, setImpactAttendu] = useState('');
-  const [importancePersonnelle, setImportancePersonnelle] = useState('');
   const [tempsPenseeReprise, setTempsPenseeReprise] = useState('Quelques mois');
   const [determination, setDetermination] = useState<number>(8);
   const [frequenceHebdo, setFrequenceHebdo] = useState<number>(3);
@@ -179,14 +176,12 @@ export const BilanDeFormeWizard: React.FC<Props> = ({ onComplete, onCancel, onDi
       case 7: return objectifPrioritaire !== '';
       case 8: return premiersResultatsDelai !== '';
       case 9: return impactAttendu.trim().length > 0;
-      case 10: return importancePersonnelle.trim().length > 0;
-      case 11: return tempsPenseeReprise.trim().length > 0;
-      case 12: return frequenceHebdo >= 1 && frequenceHebdo <= 7;
-      case 13: return Object.values(disponibilites).some((creneaux: any) => Array.isArray(creneaux) && creneaux.length > 0);
-      case 14: return encouragement.trim().length > 0;
-      case 15: return demarrage !== '';
-      case 16: return prenom.trim().length > 0 && telephone.trim().length > 0 && email.includes('@') && password.length >= 6;
-      case 17: return true;
+      case 10: return tempsPenseeReprise.trim().length > 0;
+      case 11: return frequenceHebdo >= 1 && frequenceHebdo <= 7;
+      case 12: return Object.values(disponibilites).some((creneaux: any) => Array.isArray(creneaux) && creneaux.length > 0);
+      case 13: return encouragement.trim().length > 0;
+      case 14: return demarrage !== '';
+      case 15: return prenom.trim().length > 0 && telephone.trim().length > 0 && email.includes('@') && password.length >= 6;
       default: return true;
     }
   };
@@ -240,15 +235,15 @@ export const BilanDeFormeWizard: React.FC<Props> = ({ onComplete, onCancel, onDi
       tabac,
       alimentationType,
       alimentationContraintes,
-      activitePhysiqueNiveau,
-      activitePhysiqueDetails,
+      activitePhysiqueNiveau: conditionPhysique === 'Mauvaise' ? 'Sédentaire' : conditionPhysique === 'Excellente' ? 'Intense' : 'Modéré',
+      activitePhysiqueDetails: '',
       determination,
       declic,
       resultatsRecherches,
       objectifPrioritaire,
       premiersResultatsDelai,
       impactAttendu,
-      importancePersonnelle,
+      importancePersonnelle: impactAttendu,
       tempsPenseeReprise,
       frequenceHebdo,
       disponibilites,
@@ -635,48 +630,28 @@ export const BilanDeFormeWizard: React.FC<Props> = ({ onComplete, onCancel, onDi
             </div>
           )}
 
-          {/* Étape 9 – Impact attendu */}
+          {/* Étape 9 – Impact et importance */}
           {step === 9 && (
             <div className="flex-1 flex flex-col justify-center space-y-6">
               <div className="text-center space-y-2">
-                <h2 className="text-3xl font-black text-white tracking-tight">Impact attendu</h2>
-                <p className="text-zinc-400 font-medium">Quel impact aura pour vous l’obtention de ces résultats ?</p>
+                <h2 className="text-3xl font-black text-white tracking-tight">Impact et importance</h2>
+                <p className="text-zinc-400 font-medium">Qu'est-ce que ces résultats changeraient pour vous, et pourquoi est-ce important aujourd'hui ?</p>
               </div>
 
               <div className="max-w-xl mx-auto w-full space-y-4">
                 <textarea
-                  rows={4}
+                  rows={5}
                   value={impactAttendu}
                   onChange={e => setImpactAttendu(e.target.value)}
-                  placeholder="Ex: Me sentir plus confiant, remettre mes vêtements préférés, avoir plus de vitalité avec mes proches..."
+                  placeholder="Ex : Me sentir plus confiant, avoir plus d'énergie avec mes proches… C'est important maintenant pour ma santé et pour être bien dans ma peau."
                   className="w-full bg-zinc-900/60 border-2 border-zinc-800 rounded-2xl p-5 text-base font-medium text-white focus:outline-none focus:border-emerald-500 transition-all placeholder:text-zinc-600"
                 />
               </div>
             </div>
           )}
 
-          {/* Étape 10 – Importance personnelle */}
+          {/* Étape 10 – Reprise d'activité */}
           {step === 10 && (
-            <div className="flex-1 flex flex-col justify-center space-y-6">
-              <div className="text-center space-y-2">
-                <h2 className="text-3xl font-black text-white tracking-tight">Importance personnelle</h2>
-                <p className="text-zinc-400 font-medium">En quoi est-ce particulièrement important pour vous aujourd'hui ?</p>
-              </div>
-
-              <div className="max-w-xl mx-auto w-full space-y-4">
-                <textarea
-                  rows={4}
-                  value={importancePersonnelle}
-                  onChange={e => setImportancePersonnelle(e.target.value)}
-                  placeholder="Ex: C’est un cap pour ma santé à long terme, pour préserver mon avenir et être bien dans ma peau..."
-                  className="w-full bg-zinc-900/60 border-2 border-zinc-800 rounded-2xl p-5 text-base font-medium text-white focus:outline-none focus:border-emerald-500 transition-all placeholder:text-zinc-600"
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Étape 11 – Reprise d'activité */}
-          {step === 11 && (
             <div className="flex-1 flex flex-col justify-center space-y-6">
               <div className="text-center space-y-2">
                 <h2 className="text-3xl font-black text-white tracking-tight">Reprise d’activité</h2>
@@ -706,8 +681,8 @@ export const BilanDeFormeWizard: React.FC<Props> = ({ onComplete, onCancel, onDi
             </div>
           )}
 
-          {/* Étape 12 – Fréquence */}
-          {step === 12 && (
+          {/* Étape 11 – Fréquence */}
+          {step === 11 && (
             <div className="flex-1 flex flex-col justify-center space-y-8">
               <div className="text-center space-y-2">
                 <h2 className="text-3xl font-black text-white tracking-tight">Fréquence des entraînements</h2>
@@ -733,8 +708,8 @@ export const BilanDeFormeWizard: React.FC<Props> = ({ onComplete, onCancel, onDi
             </div>
           )}
 
-          {/* Étape 13 – Disponibilités (Grille interactive) */}
-          {step === 13 && (
+          {/* Étape 12 – Disponibilités (Grille interactive) */}
+          {step === 12 && (
             <div className="flex-1 flex flex-col justify-center space-y-4">
               <div className="text-center space-y-1">
                 <h2 className="text-2xl md:text-3xl font-black text-white tracking-tight">Vos disponibilités</h2>
@@ -780,8 +755,8 @@ export const BilanDeFormeWizard: React.FC<Props> = ({ onComplete, onCancel, onDi
             </div>
           )}
 
-          {/* Étape 14 – Encouragement */}
-          {step === 14 && (
+          {/* Étape 13 – Encouragement */}
+          {step === 13 && (
             <div className="flex-1 flex flex-col justify-center space-y-6">
               <div className="text-center space-y-2">
                 <h2 className="text-3xl font-black text-white tracking-tight">Votre entourage</h2>
@@ -800,8 +775,8 @@ export const BilanDeFormeWizard: React.FC<Props> = ({ onComplete, onCancel, onDi
             </div>
           )}
 
-          {/* Étape 15 – Démarrage */}
-          {step === 15 && (
+          {/* Étape 14 – Démarrage */}
+          {step === 14 && (
             <div className="flex-1 flex flex-col justify-center space-y-6">
               <div className="text-center space-y-2">
                 <h2 className="text-3xl font-black text-white tracking-tight">Quand démarrer ?</h2>
@@ -826,8 +801,8 @@ export const BilanDeFormeWizard: React.FC<Props> = ({ onComplete, onCancel, onDi
             </div>
           )}
 
-          {/* Étape 16 – Coordonnées */}
-          {step === 16 && (
+          {/* Étape 15 – Coordonnées */}
+          {step === 15 && (
             <div className="flex-1 flex flex-col justify-center space-y-5">
               <div className="text-center">
                 <h2 className="text-3xl font-black text-white tracking-tight">Coordonnées & Profil</h2>
@@ -923,31 +898,6 @@ export const BilanDeFormeWizard: React.FC<Props> = ({ onComplete, onCancel, onDi
                   />
                 </div>
 
-                <div>
-                  <label className="text-xs font-bold text-zinc-400 uppercase tracking-wider block mb-1.5">Activité physique au quotidien</label>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {[
-                      { id: 'Sédentaire', label: 'Sédentaire' },
-                      { id: 'Léger', label: 'Légèrement actif' },
-                      { id: 'Modéré', label: 'Actif' },
-                      { id: 'Intense', label: 'Très actif' }
-                    ].map(act => (
-                      <button
-                        key={act.id}
-                        type="button"
-                        onClick={() => setActivitePhysiqueNiveau(act.id)}
-                        className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all ${
-                          activitePhysiqueNiveau === act.id
-                            ? 'bg-emerald-500/15 border-emerald-500 text-emerald-400'
-                            : 'bg-zinc-900/60 border-zinc-800 text-zinc-300 hover:border-zinc-700'
-                        }`}
-                      >
-                        {act.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="text-xs font-bold text-zinc-400 uppercase tracking-wider block mb-1">Profession</label>
@@ -1013,8 +963,8 @@ export const BilanDeFormeWizard: React.FC<Props> = ({ onComplete, onCancel, onDi
             </div>
           )}
 
-          {/* Étape 17 – Récapitulatif */}
-          {step === 17 && (
+          {/* Étape 16 – Récapitulatif */}
+          {step === 16 && (
             <div className="flex-1 flex flex-col justify-center space-y-6">
               <div className="text-center space-y-2">
                 <h2 className="text-3xl font-black text-white tracking-tight">Récapitulatif de votre bilan</h2>
@@ -1032,11 +982,10 @@ export const BilanDeFormeWizard: React.FC<Props> = ({ onComplete, onCancel, onDi
                     </h4>
                     <p className="text-xs text-zinc-300">{telephone} • {email}</p>
                     {dateNaissance && <p className="text-xs text-zinc-400">Date de naissance : {new Date(dateNaissance).toLocaleDateString('fr-FR')}</p>}
-                    {activitePhysiqueNiveau && <p className="text-xs text-zinc-400">Activité quotidienne : {activitePhysiqueNiveau}</p>}
                     {profession && <p className="text-xs text-zinc-400">Profession : {profession}</p>}
                     {adressePostale && <p className="text-xs text-zinc-400">Adresse : {adressePostale}</p>}
                   </div>
-                  <button onClick={() => setStep(16)} className="text-zinc-400 hover:text-emerald-400 text-xs font-semibold flex items-center gap-1 p-1">
+                  <button onClick={() => setStep(15)} className="text-zinc-400 hover:text-emerald-400 text-xs font-semibold flex items-center gap-1 p-1">
                     <Edit3 className="w-3.5 h-3.5" /> Modifier
                   </button>
                 </div>
@@ -1075,7 +1024,7 @@ export const BilanDeFormeWizard: React.FC<Props> = ({ onComplete, onCancel, onDi
                     <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider block">Souhait de démarrage</span>
                     <p className="text-sm font-semibold text-white">{demarrage}</p>
                   </div>
-                  <button onClick={() => setStep(15)} className="text-zinc-400 hover:text-emerald-400 text-xs font-semibold flex items-center gap-1 p-1">
+                  <button onClick={() => setStep(14)} className="text-zinc-400 hover:text-emerald-400 text-xs font-semibold flex items-center gap-1 p-1">
                     <Edit3 className="w-3.5 h-3.5" /> Modifier
                   </button>
                 </div>

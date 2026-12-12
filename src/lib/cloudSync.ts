@@ -82,6 +82,9 @@ export class CloudSync {
   private lastRefs = new Map<string, any>();
   private inflight = new Map<string, Set<string>>();
   private loaded = new Set<string>();
+  /** Éléments modifiés / supprimés par le serveur que l'état local n'a pas encore intégrés. */
+  private freshChanged = new Map<string, Set<string>>();
+  private freshRemoved = new Map<string, Set<string>>();
   private onAllLoaded?: () => void;
 
   constructor(session: Session, onRemote: RemoteHandler, onError: (msg: string) => void, defaults: Partial<Record<SyncKey, any[]>>) {
@@ -91,6 +94,8 @@ export class CloudSync {
     for (const key of ALL_KEYS) {
       this.synced.set(key, new Map());
       this.inflight.set(key, new Set());
+      this.freshChanged.set(key, new Set());
+      this.freshRemoved.set(key, new Set());
       const d = new Map<string, string>();
       for (const it of defaults[key] || []) d.set(docIdOf(key, it), toJson(it));
       this.defaults.set(key, d);
@@ -148,6 +153,15 @@ export class CloudSync {
       base.set(d.id, toJson(item));
       items.push(item);
     }
+    const prev = this.synced.get(key)!;
+    const changed = this.freshChanged.get(key)!;
+    const removed = this.freshRemoved.get(key)!;
+    for (const [id, json] of base) {
+      if (prev.get(id) !== json) { changed.add(id); removed.delete(id); }
+    }
+    for (const id of prev.keys()) {
+      if (!base.has(id) && !this.inflight.get(key)!.has(id)) { removed.add(id); changed.delete(id); }
+    }
     this.synced.set(key, base);
     this.onRemote(key, items);
     this.markLoaded(key);
@@ -183,19 +197,29 @@ export class CloudSync {
       this.lastRefs.set(key, list);
       const base = this.synced.get(key)!;
       const seen = new Set<string>();
+      const changed = this.freshChanged.get(key)!;
+      const removed = this.freshRemoved.get(key)!;
       for (const item of list) {
         if (!item) continue;
         const id = docIdOf(key, item);
         if (!id) continue;
         seen.add(id);
         const json = toJson(item);
+        // L'état local n'a pas encore intégré la dernière version du serveur : on n'écrase rien.
+        if (removed.has(id)) continue;
+        if (changed.has(id)) {
+          if (json === base.get(id)) changed.delete(id);
+          continue;
+        }
         if (json === this.baseline(key, id)) continue;
         if (!this.canWrite(key, item)) continue;
         base.set(id, json);
         this.write(key, id, item);
       }
+      for (const id of Array.from(removed)) if (!seen.has(id)) removed.delete(id);
       for (const id of Array.from(base.keys())) {
         if (seen.has(id)) continue;
+        if (changed.has(id)) continue; // arrivé du serveur, pas encore affiché localement
         const prev = decode(key, { json: base.get(id) });
         if (!this.canWrite(key, prev)) continue;
         base.delete(id);

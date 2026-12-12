@@ -437,8 +437,10 @@ export const PendingBilanRequests: React.FC = () => {
                 <h4 className="font-black text-white text-sm uppercase tracking-wider text-emerald-400">
                   Motivations, Temporalité & Détermination
                 </h4>
-                <p><strong>Impact attendu :</strong> {selectedRequest.data.impactAttendu}</p>
-                <p><strong>Importance personnelle :</strong> {selectedRequest.data.importancePersonnelle}</p>
+                <p><strong>Impact et importance :</strong> {selectedRequest.data.impactAttendu}</p>
+                {selectedRequest.data.importancePersonnelle && selectedRequest.data.importancePersonnelle !== selectedRequest.data.impactAttendu && (
+                  <p><strong>Importance personnelle :</strong> {selectedRequest.data.importancePersonnelle}</p>
+                )}
                 <p><strong>Pense à reprendre depuis :</strong> {selectedRequest.data.tempsPenseeReprise}</p>
                 {selectedRequest.data.determination !== undefined && (
                   <div className="flex items-center gap-2 pt-1">
