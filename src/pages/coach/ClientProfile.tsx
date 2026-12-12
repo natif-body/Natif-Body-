@@ -2023,7 +2023,7 @@ export const ClientProfile: React.FC<Props> = ({ client, onBack }) => {
                           <span className="text-white font-bold">{currentClient.sportQuestionnaire.dureeSeance}</span>
                         </div>
                         <div className="bg-zinc-950 p-3 rounded-xl border border-zinc-800">
-                          <span className="text-zinc-500 block text-[10px] uppercase font-bold">Types de séance</span>
+                          <span className="text-zinc-500 block text-[10px] uppercase font-bold">Approche choisie</span>
                           <span className="text-white font-bold truncate block">{currentClient.sportQuestionnaire.formatSeances || 'Équilibré'}</span>
                         </div>
                         <div className="bg-zinc-950 p-3 rounded-xl border border-zinc-800">
@@ -2045,7 +2045,7 @@ export const ClientProfile: React.FC<Props> = ({ client, onBack }) => {
                         </div>
                       </div>
 
-                      {(currentClient.sportQuestionnaire.aisanceSalle || currentClient.sportQuestionnaire.niveauSuivi || currentClient.sportQuestionnaire.sportPrepa) && (
+                      {(currentClient.sportQuestionnaire.aisanceSalle || currentClient.sportQuestionnaire.niveauSuivi || currentClient.sportQuestionnaire.sportPrepa || currentClient.sportQuestionnaire.formuleCoursCollectifs) && (
                         <div className="bg-zinc-950 p-3 rounded-xl border border-zinc-800 space-y-1">
                           <span className="text-zinc-500 block text-[10px] uppercase font-bold">Profil & accompagnement</span>
                           {currentClient.sportQuestionnaire.aisanceSalle && (
@@ -2053,6 +2053,9 @@ export const ClientProfile: React.FC<Props> = ({ client, onBack }) => {
                           )}
                           {currentClient.sportQuestionnaire.niveauSuivi && (
                             <p className="text-zinc-300">Suivi attendu : <strong className="text-white">{currentClient.sportQuestionnaire.niveauSuivi}</strong></p>
+                          )}
+                          {currentClient.sportQuestionnaire.formuleCoursCollectifs && (
+                            <p className="text-zinc-300">Cours collectifs : <strong className="text-white">{currentClient.sportQuestionnaire.formuleCoursCollectifs === 'Oui' ? (currentClient.sportQuestionnaire.coursCollectifs || []).join(', ') || 'Oui' : 'Pas dans sa formule'}</strong></p>
                           )}
                           {currentClient.sportQuestionnaire.sportPrepa && (
                             <p className="text-zinc-300">Prépa physique : <strong className="text-white">{currentClient.sportQuestionnaire.sportPrepa}</strong></p>

@@ -120,22 +120,97 @@ export const SportQuestionnaireModal: React.FC<SportQuestionnaireModalProps> = (
     bilan?.conditionPhysique === 'Mauvaise' || ressentis.includes('Problèmes de santé') || wantsSanteBienEtre;
   const showMobilite = wantsPosture || wantsSanteBienEtre || hasContraintes || ressentis.includes('Stress');
 
-  const SEANCE_TYPES: { id: string; desc: string; show: boolean }[] = [
-    { id: 'Renforcement musculaire', desc: 'Machines guidées et charges libres (haltères, barres, poulies)', show: true },
-    { id: 'Cardio', desc: 'Vélo, rameur, tapis, ski-erg… pour le souffle et la dépense', show: true },
-    { id: 'Circuit training', desc: 'Renfo + cardio enchaînés, rythmé, grosse dépense énergétique', show: true },
-    { id: 'Séances équilibrées', desc: 'Un mélange de renfo, cardio et mobilité dans la même séance', show: true },
-    { id: 'Force & performance', desc: 'Charges plus lourdes, progression chiffrée séance après séance', show: wantsForce },
-    { id: 'Préparation physique', desc: 'Travail spécifique pour ton sport : explosivité, endurance, prévention des blessures', show: wantsPrepa },
-    { id: 'Mobilité & assouplissement', desc: 'Amplitude, étirements, relâchement des tensions', show: showMobilite },
-    { id: 'Posture & gainage', desc: 'Renforcement profond, dos, ceinture abdominale', show: wantsPosture || hasContraintes },
-    { id: 'Reprise en douceur', desc: 'Intensité progressive, on construit les bases sans brusquer le corps', show: fragileProfile },
-    { id: 'Cours collectifs du club', desc: 'Boxe, Bootcamp, CAF, Pilates, Yoga, TRX Control, Natif Training', show: true },
-  ];
-  const seanceTypes = SEANCE_TYPES.filter(t => t.show);
+  // ---- Programmes proposés selon le bilan de forme ----
+  const wantsPerte = hasObj('perdre du poids', 'mincir', 'transformer', 'me dépenser');
+  const wantsTonus = hasObj('tonifier', 'raffermir', 'sculpter');
+  const wantsCardio = hasObj('souffle', 'endurance', 'énergie', 'vitalité', 'fatigue');
+  const wantsBienEtre = wantsSanteBienEtre || hasObj('stress', 'confiance');
+  const mobiliteTxt = showMobilite ? ' + un temps de mobilité à chaque séance' : '';
+
+  type Proposal = { id: string; titre: string; desc: string; cardio: string; mobilite: string };
+  const proposals: Proposal[] = [];
+  const add = (p: Proposal) => { if (!proposals.some(x => x.id === p.id)) proposals.push(p); };
+
+  if (wantsPrepa) add({
+    id: 'prepa', titre: 'Préparation physique spécifique',
+    desc: `Renforcement, explosivité et endurance orientés vers ton sport, avec prévention des blessures${mobiliteTxt}.`,
+    cardio: 'Spécifique à ton sport', mobilite: 'Oui systématiquement'
+  });
+  if (fragileProfile) add({
+    id: 'douceur', titre: 'Reprise progressive en douceur',
+    desc: `Renforcement doux pour reconstruire les bases, cardio léger et progressif${showMobilite ? ', mobilité et relâchement' : ''}. L'intensité monte à ton rythme.`,
+    cardio: 'Cardio doux et progressif', mobilite: showMobilite ? 'Oui systématiquement' : 'Selon besoin'
+  });
+  if (wantsPerte) {
+    add({
+      id: 'equilibre-fractionne', titre: 'Équilibré : renforcement + cardio fractionné',
+      desc: `Une base de renforcement musculaire pour ton objectif, et du cardio en fractionné en fin de séance pour accélérer la perte de poids${mobiliteTxt}.`,
+      cardio: 'Fractionné en fin de séance', mobilite: showMobilite ? 'Oui systématiquement' : 'Selon besoin'
+    });
+    add({
+      id: 'dynamique-circuit', titre: 'Dynamique : circuits cardio sur une base de renforcement',
+      desc: `Des séances rythmées sous forme de circuits qui enchaînent renfo et cardio, pour une grosse dépense énergétique${mobiliteTxt}.`,
+      cardio: 'Intégré en circuits', mobilite: showMobilite ? 'Oui systématiquement' : 'Selon besoin'
+    });
+    add({
+      id: 'renfo-cardio-leger', titre: 'Renforcement d’abord, peu de cardio',
+      desc: `Pour ceux qui n'aiment pas le cardio : surtout du renforcement, avec un peu de cardio en fin de séance, sans circuits${mobiliteTxt}.`,
+      cardio: '10 min en fin de séance', mobilite: showMobilite ? 'Oui systématiquement' : 'Selon besoin'
+    });
+  }
+  if (wantsForce || wantsTonus) {
+    add({
+      id: 'renfo-progressif', titre: wantsForce ? 'Renforcement musculaire progressif' : 'Renforcement & tonification',
+      desc: `Le renforcement au cœur du programme (machines et charges libres), avec une progression suivie séance après séance${mobiliteTxt}.`,
+      cardio: 'Échauffement uniquement', mobilite: showMobilite ? 'Oui systématiquement' : 'Selon besoin'
+    });
+    add({
+      id: 'renfo-cardio-leger', titre: 'Renforcement + un peu de cardio',
+      desc: `Surtout du renforcement, avec un peu de cardio en fin de séance pour le souffle et la dépense${mobiliteTxt}.`,
+      cardio: '10 min en fin de séance', mobilite: showMobilite ? 'Oui systématiquement' : 'Selon besoin'
+    });
+  }
+  if (wantsCardio) add({
+    id: 'cardio-renfo', titre: 'Cardio dominant avec une base de renforcement',
+    desc: `Du cardio pour ton souffle et ton énergie, appuyé par du renforcement pour tenir dans la durée${mobiliteTxt}.`,
+    cardio: 'Dominant', mobilite: showMobilite ? 'Oui systématiquement' : 'Selon besoin'
+  });
+  if (wantsPosture) add({
+    id: 'posture', titre: 'Posture, gainage & mobilité',
+    desc: 'Renforcement profond (dos, ceinture abdominale), travail postural et mobilité, avec un peu de cardio doux.',
+    cardio: 'Cardio doux', mobilite: 'Oui systématiquement'
+  });
+  if (wantsBienEtre) add({
+    id: 'bien-etre', titre: 'Bien-être : renforcement doux, mobilité & souffle',
+    desc: 'Des séances qui font du bien : renforcement accessible, mobilité, respiration et cardio modéré pour évacuer le stress.',
+    cardio: 'Cardio modéré', mobilite: 'Oui systématiquement'
+  });
+  if (proposals.length < 2) {
+    add({
+      id: 'equilibre', titre: 'Équilibré : renforcement + cardio',
+      desc: `Une base de renforcement complétée par du cardio, adaptée à tes objectifs${mobiliteTxt}.`,
+      cardio: 'En fin de séance', mobilite: showMobilite ? 'Oui systématiquement' : 'Selon besoin'
+    });
+    add({
+      id: 'renfo-cardio-leger', titre: 'Renforcement d’abord, peu de cardio',
+      desc: `Surtout du renforcement, avec un peu de cardio en fin de séance${mobiliteTxt}.`,
+      cardio: '10 min en fin de séance', mobilite: showMobilite ? 'Oui systématiquement' : 'Selon besoin'
+    });
+  }
+  const shownProposals = proposals.slice(0, 4);
+
+  // ---- Cours collectifs conseillés selon l'objectif ----
+  const COURS = ['Natif Training', 'Bootcamp', 'Boxe', 'CAF (cuisses-abdos-fessiers)', 'TRX Control', 'Pilates', 'Yoga'];
+  const coursConseilles = new Set<string>();
+  if (wantsPerte) ['Bootcamp', 'Boxe', 'Natif Training'].forEach(c => coursConseilles.add(c));
+  if (wantsTonus) ['CAF (cuisses-abdos-fessiers)', 'TRX Control', 'Pilates'].forEach(c => coursConseilles.add(c));
+  if (wantsForce) ['TRX Control', 'Natif Training'].forEach(c => coursConseilles.add(c));
+  if (wantsCardio) ['Bootcamp', 'Boxe'].forEach(c => coursConseilles.add(c));
+  if (wantsPosture || hasContraintes) ['Pilates', 'Yoga', 'TRX Control'].forEach(c => coursConseilles.add(c));
+  if (wantsBienEtre || ressentis.includes('Stress')) ['Yoga', 'Pilates', 'Boxe'].forEach(c => coursConseilles.add(c));
+  if (wantsPrepa) ['Natif Training', 'TRX Control', 'Bootcamp'].forEach(c => coursConseilles.add(c));
 
   // Form State (aucune réponse pré-remplie : la personne choisit tout)
-  const [dureeSeance, setDureeSeance] = useState<string>(existing?.dureeSeance || '');
   const [programmeDomicileExterieur, setProgrammeDomicileExterieur] = useState<
     'oui_domicile_exterieur' | 'oui_domicile' | 'oui_exterieur' | 'non' | ''
   >(existing?.programmeDomicileExterieur || '');
@@ -146,7 +221,7 @@ export const SportQuestionnaireModal: React.FC<SportQuestionnaireModalProps> = (
   const [connaissanceAppareils, setConnaissanceAppareils] = useState<string>(existing?.connaissanceAppareils || '');
   const [suiviProgrammePrecedent, setSuiviProgrammePrecedent] = useState<string>(existing?.suiviProgrammePrecedent || '');
   const [activitesActuelles, setActivitesActuelles] = useState<string>(
-    existing?.activitesActuelles || bilan?.activitePhysiqueDetails || ''
+    existing?.activitesActuelles || ''
   );
   const [aisanceSalle, setAisanceSalle] = useState<string>(existing?.aisanceSalle || '');
   const [niveauSuivi, setNiveauSuivi] = useState<string>(existing?.niveauSuivi || '');
@@ -155,17 +230,15 @@ export const SportQuestionnaireModal: React.FC<SportQuestionnaireModalProps> = (
   // Préférences
   const [typesEntrainement, setTypesEntrainement] = useState<string[]>(existing?.typesEntrainement || []);
   const [prioritesSanteBienEtre, setPrioritesSanteBienEtre] = useState<string[]>(existing?.prioritesSanteBienEtre || []);
-  const [appareilsPreferes, setAppareilsPreferes] = useState<string[]>(existing?.appareilsPreferes || []);
+  const [formuleCours, setFormuleCours] = useState<string>(existing?.formuleCoursCollectifs || '');
+  const [coursCollectifs, setCoursCollectifs] = useState<string[]>(existing?.coursCollectifs || []);
   const [exercicesRefuses, setExercicesRefuses] = useState<string>(existing?.exercicesRefuses || '');
-  const [inclureCardio, setInclureCardio] = useState<string>(existing?.inclureCardio || '');
-  const [inclureMobilite, setInclureMobilite] = useState<string>(existing?.inclureMobilite || '');
   const [formErrors, setFormErrors] = useState<string[]>([]);
 
-  const choseCardio = typesEntrainement.some(t => t === 'Cardio' || t === 'Circuit training');
-  const choseMobilite = typesEntrainement.includes('Mobilité & assouplissement');
-  const choseMachines = typesEntrainement.some(t =>
-    ['Renforcement musculaire', 'Force & performance', 'Circuit training', 'Séances équilibrées', 'Posture & gainage', 'Préparation physique'].includes(t)
+  const [programmeChoisi, setProgrammeChoisi] = useState<string>(
+    existing?.typesEntrainement?.[0] && proposals.some(p => p.titre === existing.typesEntrainement[0]) ? existing.typesEntrainement[0] : ''
   );
+  const chosenProposal = proposals.find(p => p.titre === programmeChoisi);
 
   // Niveau / Repères (facultatif)
   const [developpeCouche, setDeveloppeCouche] = useState<string>(
@@ -197,11 +270,11 @@ export const SportQuestionnaireModal: React.FC<SportQuestionnaireModalProps> = (
   const selectedLieuOption = DOMICILE_OPTIONS.find(opt => opt.id === programmeDomicileExterieur);
 
   const buildData = (): SportQuestionnaireData => ({
-    dureeSeance,
+    dureeSeance: 'Défini par le coach',
     lieuEntrainement: selectedLieuOption?.lieuLabel || '',
     programmeDomicileExterieur: programmeDomicileExterieur || undefined,
     joursPrivilegies,
-    formatSeances: typesEntrainement.join(', '),
+    formatSeances: programmeChoisi,
     pratiqueMusculation: pratiqueRenforcement,
     connaissanceAppareils,
     suiviProgrammePrecedent,
@@ -209,12 +282,14 @@ export const SportQuestionnaireModal: React.FC<SportQuestionnaireModalProps> = (
     aisanceSalle,
     niveauSuivi,
     sportPrepa: wantsPrepa ? sportPrepa : undefined,
-    typesEntrainement,
+    typesEntrainement: programmeChoisi ? [programmeChoisi] : [],
+    formuleCoursCollectifs: formuleCours,
+    coursCollectifs: formuleCours === 'Oui' ? coursCollectifs : [],
     prioritesSanteBienEtre: wantsSanteBienEtre ? prioritesSanteBienEtre : [],
-    appareilsPreferes: choseMachines ? appareilsPreferes : [],
+    appareilsPreferes: [],
     exercicesRefuses,
-    inclureCardio: choseCardio ? 'Oui, inclus dans mes séances' : inclureCardio,
-    inclureMobilite: choseMobilite ? 'Oui systématiquement' : inclureMobilite,
+    inclureCardio: chosenProposal?.cardio || '',
+    inclureMobilite: chosenProposal?.mobilite || '',
     chargesReference: {
       developpeCouche,
       squat,
@@ -238,10 +313,11 @@ export const SportQuestionnaireModal: React.FC<SportQuestionnaireModalProps> = (
 
   const missingAnswers = (): string[] => {
     const m: string[] = [];
-    if (!dureeSeance) m.push('Temps disponible par séance');
     if (!programmeDomicileExterieur) m.push('Programme complémentaire domicile / extérieur');
     if (joursPrivilegies.length === 0) m.push('Jours à privilégier');
-    if (typesEntrainement.length === 0) m.push('Type de séance préféré');
+    if (!programmeChoisi) m.push('Type de séance préféré');
+    if (!formuleCours) m.push('Formule avec cours collectifs');
+    if (formuleCours === 'Oui' && coursCollectifs.length === 0) m.push('Cours collectifs qui t’intéressent');
     if (!pratiqueRenforcement) m.push('Expérience en renforcement musculaire');
     if (!connaissanceAppareils) m.push('Connaissance des appareils et mouvements');
     if (!suiviProgrammePrecedent) m.push('Programme suivi auparavant');
@@ -249,9 +325,6 @@ export const SportQuestionnaireModal: React.FC<SportQuestionnaireModalProps> = (
     if (!niveauSuivi) m.push("Niveau d'accompagnement souhaité");
     if (wantsPrepa && !sportPrepa.trim()) m.push('Sport et échéance de ta préparation physique');
     if (wantsSanteBienEtre && prioritesSanteBienEtre.length === 0) m.push('Priorités sport-santé & bien-être');
-    if (choseMachines && appareilsPreferes.length === 0) m.push('Équipements préférés');
-    if (!choseCardio && !inclureCardio) m.push('Place du cardio');
-    if (!choseMobilite && !inclureMobilite) m.push('Place de la mobilité / des étirements');
     return m;
   };
 
@@ -286,10 +359,8 @@ export const SportQuestionnaireModal: React.FC<SportQuestionnaireModalProps> = (
     );
   };
 
-  const toggleAppareil = (a: string) => {
-    setAppareilsPreferes(prev =>
-      prev.includes(a) ? prev.filter(item => item !== a) : [...prev, a]
-    );
+  const toggleCours = (c: string) => {
+    setCoursCollectifs(prev => (prev.includes(c) ? prev.filter(x => x !== c) : [...prev, c]));
   };
 
   const allDays = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
@@ -378,15 +449,6 @@ export const SportQuestionnaireModal: React.FC<SportQuestionnaireModalProps> = (
         </div>
 
         <div>
-          <Q label="Combien de temps peux-tu consacrer à une séance au club ?" />
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-            {['30 min', '45 min', '1h', '1h15', '1h30 ou plus'].map(d => (
-              <Pill key={d} active={dureeSeance === d} onClick={() => setDureeSeance(d)}>{d}</Pill>
-            ))}
-          </div>
-        </div>
-
-        <div>
           <Q label="Quels jours veux-tu privilégier dans la semaine ?" hint="Plusieurs choix possibles" />
           <div className="flex flex-wrap gap-2">
             {allDays.map(day => (
@@ -396,28 +458,63 @@ export const SportQuestionnaireModal: React.FC<SportQuestionnaireModalProps> = (
         </div>
 
         <div>
-          <Q label="Quel type de séance préfères-tu ?" hint="Plusieurs choix possibles — proposés selon ton bilan de forme" />
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {seanceTypes.map(t => {
-              const sel = typesEntrainement.includes(t.id);
+          <Q label="Quel type de séance préfères-tu ?" hint="Ton coach construit ton programme : choisis simplement l'approche qui te correspond le mieux, d'après ton bilan de forme." />
+          <div className="grid grid-cols-1 gap-2">
+            {shownProposals.map(p => {
+              const sel = programmeChoisi === p.titre;
               return (
                 <button
                   type="button"
-                  key={t.id}
-                  onClick={() => toggleType(t.id)}
-                  className={`p-3 rounded-xl text-left transition-all border-2 flex items-start justify-between gap-2 ${
+                  key={p.id}
+                  onClick={() => setProgrammeChoisi(p.titre)}
+                  className={`p-3.5 rounded-xl text-left transition-all border-2 flex items-start justify-between gap-2 ${
                     sel ? 'bg-emerald-500/15 border-emerald-500' : 'bg-zinc-900/90 border-zinc-800 hover:border-zinc-700'
                   }`}
                 >
                   <div>
-                    <span className="text-xs font-black block text-white">{t.id}</span>
-                    <span className="text-[11px] text-zinc-400 mt-0.5 block leading-snug">{t.desc}</span>
+                    <span className="text-sm font-black block text-white">{p.titre}</span>
+                    <span className="text-xs text-zinc-400 mt-0.5 block leading-snug">{p.desc}</span>
                   </div>
-                  {sel && <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />}
+                  {sel && <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />}
                 </button>
               );
             })}
           </div>
+        </div>
+
+        <div>
+          <Q label="As-tu souscrit une formule qui comprend les cours collectifs du club ?" />
+          <div className="grid grid-cols-2 gap-2 max-w-xs">
+            {['Oui', 'Non'].map(v => (
+              <Pill key={v} active={formuleCours === v} onClick={() => setFormuleCours(v)}>{v}</Pill>
+            ))}
+          </div>
+          {formuleCours === 'Oui' && (
+            <div className="mt-3 bg-zinc-900/60 border border-zinc-800 rounded-2xl p-4">
+              <Q label="Lesquels souhaites-tu suivre ?" hint="Nos conseils pour ton objectif sont signalés « Conseillé »" />
+              <div className="flex flex-wrap gap-2">
+                {[...COURS].sort((x, y) => Number(coursConseilles.has(y)) - Number(coursConseilles.has(x))).map(c => (
+                  <button
+                    type="button"
+                    key={c}
+                    onClick={() => toggleCours(c)}
+                    className={`py-2 px-3 rounded-xl text-xs font-bold transition-all border flex items-center gap-1.5 ${
+                      coursCollectifs.includes(c)
+                        ? 'bg-emerald-500 text-zinc-950 border-emerald-400'
+                        : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-700'
+                    }`}
+                  >
+                    {c}
+                    {coursConseilles.has(c) && (
+                      <span className={`text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded ${coursCollectifs.includes(c) ? 'bg-zinc-950/20' : 'bg-emerald-500/15 text-emerald-400'}`}>
+                        Conseillé
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="bg-emerald-500/5 border border-emerald-500/25 rounded-2xl p-4 space-y-3">
@@ -568,47 +665,6 @@ export const SportQuestionnaireModal: React.FC<SportQuestionnaireModalProps> = (
             </div>
           </div>
         )}
-
-        {choseMachines && (
-          <div>
-            <Q label="Quels équipements préfères-tu utiliser ?" hint="Plusieurs choix possibles" />
-            <div className="flex flex-wrap gap-2">
-              {[
-                'Machines guidées',
-                'Charges libres (haltères, barres)',
-                'Poulies et câbles',
-                'Élastiques & petit matériel',
-                'Poids de corps',
-                'Pas de préférence, je fais confiance à mon coach'
-              ].map(a => (
-                <Pill key={a} active={appareilsPreferes.includes(a)} onClick={() => toggleAppareil(a)}>{a}</Pill>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {!choseCardio && (
-            <div>
-              <Q label="Quelle place pour le cardio ?" />
-              <div className="space-y-1.5">
-                {['Aucun', 'Juste en échauffement (5-10 min)', '15-20 min en fin de séance', 'Des séances cardio dédiées'].map(c => (
-                  <Pill key={c} full active={inclureCardio === c} onClick={() => setInclureCardio(c)}>{c}</Pill>
-                ))}
-              </div>
-            </div>
-          )}
-          {!choseMobilite && (
-            <div>
-              <Q label="Quelle place pour la mobilité et les étirements ?" />
-              <div className="space-y-1.5">
-                {['À chaque séance', 'De temps en temps', 'Seulement si mon coach le juge utile'].map(m => (
-                  <Pill key={m} full active={inclureMobilite === m} onClick={() => setInclureMobilite(m)}>{m}</Pill>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
 
         <div>
           <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-1">

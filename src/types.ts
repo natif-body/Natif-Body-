@@ -34,6 +34,8 @@ export interface SportQuestionnaireData {
   aisanceSalle?: string;
   niveauSuivi?: string;
   sportPrepa?: string;
+  formuleCoursCollectifs?: string;
+  coursCollectifs?: string[];
 
   // Préférences
   typesEntrainement: string[];
