@@ -329,7 +329,7 @@ export const BilanDeFormeWizard: React.FC<Props> = ({ onComplete, onCancel, onDi
               className="w-full sm:flex-1 px-6 py-4 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-black text-base rounded-2xl transition-all shadow-[0_0_25px_rgba(16,185,129,0.3)] hover:scale-[1.01] flex items-center justify-center gap-2"
             >
               <LogIn className="w-5 h-5" />
-              <span>Me connecter maintenant</span>
+              <span>Se connecter</span>
             </button>
           )}
           <button 

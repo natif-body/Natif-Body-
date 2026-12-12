@@ -78,9 +78,12 @@ export const NatifBodyHome: React.FC<Props> = ({ onHoldEntry }) => {
       <BilanDeFormeWizard 
         onComplete={() => setActiveModal('none')} 
         onCancel={() => setActiveModal('none')}
-        onDirectLogin={() => {
-          // la session est déjà ouverte : on laisse l'app entrer dans l'espace adhérent
-          onHoldEntry(false);
+        onDirectLogin={(u) => {
+          // retour à l'accueil, fenêtre « Se connecter » ouverte avec son e-mail
+          setIdentifier(u.email || '');
+          setSecretCode('');
+          setError('');
+          setActiveModal('client_login');
         }}
       />
     );

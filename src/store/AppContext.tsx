@@ -780,7 +780,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       await setDoc(doc(db, 'bilanRequests', newRequest.id), {
         _owner: newUser.id, json: JSON.stringify(newRequest), updatedAt: serverTimestamp(),
       });
-      await startSession(cred.user);
+      // On ne connecte pas l'adhérent automatiquement : il se connecte lui-même depuis l'accueil
+      await signOut(auth);
+      setAuthStatus('signed_out');
       return newUser;
     } catch (err: any) {
       if (created) await created.delete().catch(() => {});
