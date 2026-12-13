@@ -892,11 +892,7 @@ export const SignupWizard: React.FC<{
               <ChevronLeft className="w-6 h-6" />
             </button>
             <span className="text-zinc-500 font-bold text-xs tracking-widest uppercase">
-              {unifiedFlow
-                ? `Partie 2 / 2 • Natif Food — Étape ${Math.max(1, step - 1)} / ${totalSteps - 1}`
-                : step === 1 && targetExistingUser
-                  ? 'Natif Body • Natif Food'
-                  : `Étape ${step} / ${totalSteps}`}
+              {unifiedFlow ? 'Partie 2 / 2 • Natif Food' : 'Natif Body • Natif Food'}
             </span>
             <div className="w-6" /> 
           </div>
