@@ -427,7 +427,7 @@ export const SignupWizard: React.FC<{
   
   // 9. Shops
   const [selectedShops, setSelectedShops] = useState<string[]>(
-    () => targetExistingUser?.settings?.shops || []
+    () => (targetExistingUser?.settings?.shops?.length ? targetExistingUser.settings.shops : ['Général'])
   );
   
   // 10-14. Foods
@@ -488,7 +488,9 @@ export const SignupWizard: React.FC<{
     if (step === totalSteps) {
       calculateProfile();
     } else {
-      setStep(step + 1);
+      // L'étape « habitudes d'achat » n'est plus posée : aliments génériques par défaut,
+      // l'adhérent choisit ses enseignes plus tard depuis son espace s'il le souhaite.
+      setStep(step + 1 === 9 ? 10 : step + 1);
     }
   };
 
@@ -498,7 +500,7 @@ export const SignupWizard: React.FC<{
       else onCancel();
       return;
     }
-    if (step > 1) setStep(step - 1);
+    if (step > 1) setStep(step - 1 === 9 ? 8 : step - 1);
     else onCancel();
   };
 
