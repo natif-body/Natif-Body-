@@ -106,6 +106,18 @@ function AppContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authStatus, holdEntry, currentUser.id, isAuthenticated]);
 
+  // Lien direct vers le questionnaire Natif Food (ex. ?questionnaire=food) pour tester rapidement
+  React.useEffect(() => {
+    if (!isAuthenticated) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('questionnaire') === 'food') {
+      setShowNutritionWizard(true);
+      params.delete('questionnaire');
+      const q = params.toString();
+      window.history.replaceState(null, '', window.location.pathname + (q ? `?${q}` : ''));
+    }
+  }, [isAuthenticated]);
+
   const errorBanner = syncError ? (
     <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[100] max-w-md w-[calc(100%-2rem)] bg-red-950/95 border border-red-500/40 text-red-200 text-sm rounded-xl px-4 py-3 shadow-2xl flex items-start gap-3">
       <span className="flex-1">{syncError}</span>

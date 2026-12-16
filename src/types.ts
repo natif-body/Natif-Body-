@@ -214,6 +214,7 @@ export interface UserSettings {
   kitchenEquipment?: string[];
   mealTextures?: string[];
   mealPrepPreference?: 'instant' | 'plusieurs_portions' | 'plusieurs_jours' | 'non';
+  batchDays?: number; // nombre de jours préparés en une session (si plusieurs_jours)
   mealVariety?: 'different' | 'repetitif' | 'tres_repetitif';
 
   weightKg: number;

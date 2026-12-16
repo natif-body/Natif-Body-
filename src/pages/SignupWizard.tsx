@@ -431,6 +431,7 @@ export const SignupWizard: React.FC<{
   const [mealPrepPreference, setMealPrepPreference] = useState<'' | 'instant' | 'plusieurs_portions' | 'plusieurs_jours' | 'non'>(
     () => targetExistingUser?.settings?.mealPrepPreference || ''
   );
+  const [batchDays, setBatchDays] = useState<number>(() => targetExistingUser?.settings?.batchDays || 0);
   const [mealVariety] = useState<'different' | 'repetitif' | 'tres_repetitif'>(
     () => targetExistingUser?.settings?.mealVariety || 'repetitif'
   );
@@ -487,7 +488,7 @@ export const SignupWizard: React.FC<{
       case 5: return true;
       case 6: return mealsCount > 0;
       case 7: return foodSources !== '' && (foodSources === 'classic' || pmmDistribution !== '');
-      case 8: return cookingDesire !== '' && mealPrepPreference !== '';
+      case 8: return mealPrepPreference !== '' && (mealPrepPreference !== 'plusieurs_jours' || batchDays > 0);
       case 9: return selectedShops.length > 0;
       default: return true;
     }
@@ -607,6 +608,7 @@ export const SignupWizard: React.FC<{
         dietaryExclusions,
         cookingDesire: (cookingDesire || 'simple') as any,
         mealPrepPreference: (mealPrepPreference || 'instant') as any,
+        batchDays: mealPrepPreference === 'plusieurs_jours' ? (batchDays || 4) : undefined,
         mealVariety,
         kitchenEquipment: [],
         baseKcal: targetKcal, 
@@ -1426,48 +1428,40 @@ export const SignupWizard: React.FC<{
             </div>
           )}
 
-          {/* STEP 8: Cooking */}
+          {/* STEP 8: Organisation de la cuisine (change la vue du plan alimentaire) */}
           {step === 8 && (
             <div className="flex-1 flex flex-col justify-center space-y-8">
               <div className="text-center space-y-2 mb-4">
-                <h2 className="text-3xl font-black text-white tracking-tight">Cuisine & Organisation</h2>
-                <p className="text-zinc-400 font-medium">Combien de temps veux-tu passer en cuisine ?</p>
+                <h2 className="text-3xl font-black text-white tracking-tight">Ton organisation en cuisine</h2>
+                <p className="text-zinc-400 font-medium">Ton plan alimentaire sera présenté selon ta façon de cuisiner.</p>
               </div>
-              <div className="space-y-8 max-w-md mx-auto w-full">
+              <div className="space-y-6 max-w-md mx-auto w-full">
                 <div className="space-y-3">
-                  <label className="text-zinc-400 font-bold text-sm uppercase tracking-wider">Aimes-tu cuisiner ?</label>
+                  <label className="text-zinc-400 font-bold text-sm uppercase tracking-wider">Comment cuisines-tu tes repas ?</label>
                   <div className="grid grid-cols-1 gap-3">
-                    <button onClick={() => setCookingDesire('oui')} className={`p-4 text-left rounded-2xl transition-all border-2 ${cookingDesire === 'oui' ? 'bg-emerald-500/10 border-emerald-500 text-emerald-400' : 'bg-zinc-900/50 border-zinc-800'}`}>
-                      <div className={`font-bold ${cookingDesire === 'oui' ? 'text-emerald-400' : 'text-zinc-100'}`}>Oui, j'adore ça</div>
-                    </button>
-                    <button onClick={() => setCookingDesire('simple')} className={`p-4 text-left rounded-2xl transition-all border-2 ${cookingDesire === 'simple' ? 'bg-emerald-500/10 border-emerald-500 text-emerald-400' : 'bg-zinc-900/50 border-zinc-800'}`}>
-                      <div className={`font-bold ${cookingDesire === 'simple' ? 'text-emerald-400' : 'text-zinc-100'}`}>Oui, mais des choses simples</div>
-                    </button>
-                    <button onClick={() => setCookingDesire('assemblage')} className={`p-4 text-left rounded-2xl transition-all border-2 ${cookingDesire === 'assemblage' ? 'bg-emerald-500/10 border-emerald-500 text-emerald-400' : 'bg-zinc-900/50 border-zinc-800'}`}>
-                      <div className={`font-bold ${cookingDesire === 'assemblage' ? 'text-emerald-400' : 'text-zinc-100'}`}>Assemblage rapide (sans vraie cuisson)</div>
-                    </button>
-                    <button onClick={() => setCookingDesire('non')} className={`p-4 text-left rounded-2xl transition-all border-2 ${cookingDesire === 'non' ? 'bg-emerald-500/10 border-emerald-500 text-emerald-400' : 'bg-zinc-900/50 border-zinc-800'}`}>
-                      <div className={`font-bold ${cookingDesire === 'non' ? 'text-emerald-400' : 'text-zinc-100'}`}>Non (Repas tout prêts)</div>
-                    </button>
+                    {[
+                      { id: 'instant', titre: 'Au jour le jour', desc: 'Je cuisine à chaque repas. Ton plan te montre ce qu’il y a à préparer, repas par repas.' },
+                      { id: 'plusieurs_portions', titre: 'En double, pour le repas suivant', desc: 'Je cuisine une fois pour 2 repas (ex. le soir pour le lendemain midi). Ton plan t’indique les quantités à cuisiner pour les deux.' },
+                      { id: 'plusieurs_jours', titre: 'En une fois pour plusieurs jours', desc: 'Je fais une grosse session (ex. le dimanche). Ton plan te donne la liste totale à cuisiner et le nombre de boîtes à remplir.' },
+                    ].map(o => (
+                      <button key={o.id} onClick={() => setMealPrepPreference(o.id as any)} className={`p-4 text-left rounded-2xl transition-all border-2 ${mealPrepPreference === o.id ? 'bg-emerald-500/10 border-emerald-500' : 'bg-zinc-900/50 border-zinc-800 hover:border-zinc-700'}`}>
+                        <div className={`font-bold ${mealPrepPreference === o.id ? 'text-emerald-400' : 'text-zinc-100'}`}>{o.titre}</div>
+                        <div className="text-xs text-zinc-400 mt-0.5">{o.desc}</div>
+                      </button>
+                    ))}
                   </div>
                 </div>
-                <div className="space-y-3">
-                  <label className="text-zinc-400 font-bold text-sm uppercase tracking-wider">Quand cuisines-tu tes repas ?</label>
-                  <div className="grid grid-cols-1 gap-3">
-                    <button onClick={() => setMealPrepPreference('instant')} className={`p-4 text-left rounded-2xl transition-all border-2 ${mealPrepPreference === 'instant' ? 'bg-emerald-500/10 border-emerald-500 text-emerald-400' : 'bg-zinc-900/50 border-zinc-800'}`}>
-                      <div className={`font-bold ${mealPrepPreference === 'instant' ? 'text-emerald-400' : 'text-zinc-100'}`}>Je cuisine pour le repas même</div>
-                      <div className="text-xs text-zinc-400 mt-0.5">Ton plan te propose des recettes rapides à faire au moment de manger.</div>
-                    </button>
-                    <button onClick={() => setMealPrepPreference('plusieurs_portions')} className={`p-4 text-left rounded-2xl transition-all border-2 ${mealPrepPreference === 'plusieurs_portions' ? 'bg-emerald-500/10 border-emerald-500 text-emerald-400' : 'bg-zinc-900/50 border-zinc-800'}`}>
-                      <div className={`font-bold ${mealPrepPreference === 'plusieurs_portions' ? 'text-emerald-400' : 'text-zinc-100'}`}>Je prépare pour 2-3 repas en avance</div>
-                      <div className="text-xs text-zinc-400 mt-0.5">Tu cuisines en plus grande quantité : ton plan t'indique quoi doubler pour les repas suivants.</div>
-                    </button>
-                    <button onClick={() => setMealPrepPreference('plusieurs_jours')} className={`p-4 text-left rounded-2xl transition-all border-2 ${mealPrepPreference === 'plusieurs_jours' ? 'bg-emerald-500/10 border-emerald-500 text-emerald-400' : 'bg-zinc-900/50 border-zinc-800'}`}>
-                      <div className={`font-bold ${mealPrepPreference === 'plusieurs_jours' ? 'text-emerald-400' : 'text-zinc-100'}`}>Je prépare une fois pour toute la semaine</div>
-                      <div className="text-xs text-zinc-400 mt-0.5">Une session de cuisine (ex. le dimanche) : ton plan te donne la liste à préparer pour plusieurs jours.</div>
-                    </button>
+                {mealPrepPreference === 'plusieurs_jours' && (
+                  <div className="space-y-3">
+                    <label className="text-zinc-400 font-bold text-sm uppercase tracking-wider">Tu prépares pour combien de jours ?</label>
+                    <div className="grid grid-cols-3 gap-3">
+                      {[3, 4, 5].map(n => (
+                        <button key={n} onClick={() => setBatchDays(n)} className={`py-3.5 rounded-2xl font-bold text-sm border-2 transition-all ${batchDays === n ? 'bg-emerald-500/10 border-emerald-500 text-emerald-400' : 'bg-zinc-900/50 border-zinc-800 text-zinc-100 hover:border-zinc-700'}`}>{n} jours</button>
+                      ))}
+                    </div>
+                    <p className="text-xs text-zinc-500">Au-delà de 4-5 jours, les plats cuisinés se conservent mal au réfrigérateur.</p>
                   </div>
-                </div>
+                )}
               </div>
             </div>
           )}

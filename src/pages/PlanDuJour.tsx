@@ -619,30 +619,71 @@ export const PlanDuJour: React.FC<{ clientOverride?: User }> = ({ clientOverride
   return (
     <div id="plan-du-jour" className="space-y-6">
       {(() => {
-        // Organisation des repas : chaque réponse du questionnaire Natif Food se traduit en conseil concret
-        const prep = settings.mealPrepPreference;
-        const cook = settings.cookingDesire;
+        // Organisation des repas : la vue change selon la façon de cuisiner choisie dans le questionnaire Natif Food
+        const prep = settings.mealPrepPreference || 'instant';
         const usesPmm = (settings.foodSources === 'mixed' || settings.foodSources === 'pmm') && hasSelectedPmms;
-        const dist = settings.pmmDistribution || 'midi_soir';
-        const tips: string[] = [];
-        if (usesPmm) {
-          tips.push(dist === 'midi_only' ? 'Midi : ton plat Prep My Meal.' : dist === 'soir_only' ? 'Soir : ton plat Prep My Meal.' : 'Midi et soir : tes plats Prep My Meal.');
-          tips.push(settings.pmmSavorySides === 'oui' ? 'On ajoute un accompagnement (légumes ou féculent) à côté du plat.' : 'Le plat se suffit à lui-même, rien à ajouter.');
-        }
-        if (prep === 'instant') tips.push('Tu cuisines au moment du repas : privilégie les recettes rapides de ton plan.');
-        if (prep === 'plusieurs_portions') tips.push('Cuisine en double les féculents et protéines de ton repas : la 2e portion sert au repas suivant.');
-        if (prep === 'plusieurs_jours') tips.push('Session de préparation : cuisine en une fois les féculents, protéines et légumes de tes repas pour 3-4 jours, et garde-les en boîtes au frigo.');
-        if (cook === 'assemblage') tips.push('Repas à assembler sans vraie cuisson : produits déjà cuits ou prêts à l’emploi.');
-        if (cook === 'non') tips.push(usesPmm ? 'Les repas sans plat Prep My Meal restent très simples à préparer.' : 'Tu ne veux pas cuisiner : ton plan privilégie des aliments prêts à manger. Les plats Prep My Meal peuvent aussi t’aider.');
-        if (tips.length === 0) return null;
-        return (
-          <div className="bg-zinc-900/70 border border-emerald-500/20 rounded-2xl p-4">
-            <span className="text-[11px] font-black uppercase tracking-widest text-emerald-400 block mb-2">Ton organisation</span>
-            <ul className="space-y-1.5 text-sm text-zinc-300">
-              {tips.map(t => (
-                <li key={t} className="flex gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" /><span>{t}</span></li>
+        const meals: any[] = currentPlan?.customMeals || [];
+        const isMainMeal = (n: string) => /midi|d[ée]jeuner|soir|d[îi]ner/i.test(n || '') && !/petit/i.test(n || '');
+        const cooked = meals.filter(m => isMainMeal(m.name) && Array.isArray(m.items) && m.items.length > 0);
+        const foodName = (id: string) => foods.find(f => f.id === id)?.name || id;
+        const fmt = (q: number) => q >= 1000 ? `${(q / 1000).toFixed(1).replace('.0', '')} kg` : `${Math.round(q)} g`;
+        const pmmLine = usesPmm
+          ? `${(settings.pmmDistribution || pmmDistribution) === 'midi_only' ? 'Le midi' : (settings.pmmDistribution || pmmDistribution) === 'soir_only' ? 'Le soir' : 'Midi et soir'} : ton plat Prep My Meal${settings.pmmSavorySides === 'oui' ? ', avec un accompagnement' : ', rien à cuisiner'}.`
+          : '';
+        if (cooked.length === 0 && !pmmLine) return null;
+
+        let title = 'Au jour le jour';
+        let intro = 'Ce que tu cuisines à chaque repas aujourd’hui :';
+        let content: React.ReactNode = null;
+
+        if (prep === 'plusieurs_jours') {
+          const days = settings.batchDays || 4;
+          const totals = new Map<string, number>();
+          cooked.forEach(m => m.items.forEach((it: any) => totals.set(it.foodId, (totals.get(it.foodId) || 0) + (Number(it.quantity) || 0) * days)));
+          title = `Ta session de préparation (${days} jours)`;
+          intro = `En une fois, cuisine ces quantités puis répartis-les dans ${cooked.length * days} boîtes (${cooked.length} par jour). Base : ta journée ${dayType === 'Training' ? 'd’entraînement' : 'de repos'}.`;
+          content = (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              {Array.from(totals.entries()).sort((x, y) => y[1] - x[1]).map(([id, q]) => (
+                <div key={id} className="flex justify-between gap-3 text-sm bg-zinc-950/60 rounded-lg px-3 py-1.5">
+                  <span className="text-zinc-300 truncate">{foodName(id)}</span>
+                  <span className="text-white font-bold whitespace-nowrap">{fmt(q)}</span>
+                </div>
               ))}
-            </ul>
+            </div>
+          );
+        } else {
+          const factor = prep === 'plusieurs_portions' ? 2 : 1;
+          if (prep === 'plusieurs_portions') {
+            title = 'En double, pour le repas suivant';
+            intro = 'Cuisine ces quantités : mange une portion et garde l’autre en boîte pour le repas suivant (ex. ce soir → demain midi).';
+          }
+          content = (
+            <div className="space-y-2">
+              {cooked.map((m, i) => (
+                <div key={i} className="bg-zinc-950/60 rounded-xl p-3">
+                  <span className="text-xs font-black uppercase tracking-wider text-zinc-400 block mb-1">
+                    {m.name}{factor === 2 ? ' — 2 portions' : ''}
+                  </span>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                    {m.items.map((it: any) => (
+                      <span key={it.foodId} className="text-zinc-300">{foodName(it.foodId)} <strong className="text-white">{fmt((Number(it.quantity) || 0) * factor)}</strong></span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          );
+        }
+
+        return (
+          <div className="bg-zinc-900/70 border border-emerald-500/20 rounded-2xl p-4 space-y-3">
+            <div>
+              <span className="text-[11px] font-black uppercase tracking-widest text-emerald-400 block">Ton organisation · {title}</span>
+              {cooked.length > 0 && <p className="text-xs text-zinc-400 mt-1">{intro}</p>}
+            </div>
+            {pmmLine && <p className="text-sm text-zinc-200 flex gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />{pmmLine}</p>}
+            {cooked.length > 0 && content}
           </div>
         );
       })()}
