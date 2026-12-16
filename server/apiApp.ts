@@ -1,10 +1,19 @@
 import express from 'express';
 import { GoogleGenAI } from '@google/genai';
-import { initializeApp as initAdmin, getApps } from 'firebase-admin/app';
-import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 
 // Vérification des jetons Firebase : seules les personnes connectées à l'app peuvent appeler l'IA.
-if (!getApps().length) initAdmin({ projectId: 'natif-nutricoaching' });
+// Vérification via l'API Identity Toolkit (clé web publique du projet), sans dépendance lourde.
+const FIREBASE_WEB_API_KEY = 'AIzaSyBgFtKKDaNLy_N3hHPA5jtEyx2cB8DZock';
+async function verifyFirebaseToken(idToken: string): Promise<boolean> {
+  const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FIREBASE_WEB_API_KEY}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ idToken }),
+  });
+  if (!r.ok) return false;
+  const data: any = await r.json().catch(() => ({}));
+  return Array.isArray(data.users) && data.users.length > 0;
+}
 
 let ai: GoogleGenAI | null = null;
 
@@ -31,7 +40,7 @@ export function createApiApp() {
     const token = header.startsWith('Bearer ') ? header.slice(7) : '';
     if (!token) return res.status(401).json({ error: 'Connexion requise.' });
     try {
-      await getAdminAuth().verifyIdToken(token);
+      if (!(await verifyFirebaseToken(token))) throw new Error('invalid');
       next();
     } catch {
       res.status(401).json({ error: 'Session expirée, reconnecte-toi.' });
