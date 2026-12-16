@@ -18,7 +18,7 @@ async function verifyFirebaseToken(idToken: string): Promise<boolean> {
 let ai: GoogleGenAI | null = null;
 
 // Modèles essayés dans l'ordre : si l'un est retiré ou indisponible, on passe au suivant.
-const GEMINI_MODELS = [process.env.GEMINI_MODEL, 'gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'].filter(Boolean) as string[];
+const GEMINI_MODELS = [process.env.GEMINI_MODEL, 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-flash-latest'].filter(Boolean) as string[];
 
 async function generateWithFallback(client: GoogleGenAI, params: any) {
   let lastError: any;
