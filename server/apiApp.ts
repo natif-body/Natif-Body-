@@ -17,6 +17,25 @@ async function verifyFirebaseToken(idToken: string): Promise<boolean> {
 
 let ai: GoogleGenAI | null = null;
 
+// Modèles essayés dans l'ordre : si l'un est retiré ou indisponible, on passe au suivant.
+const GEMINI_MODELS = [process.env.GEMINI_MODEL, 'gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'].filter(Boolean) as string[];
+
+async function generateWithFallback(client: GoogleGenAI, params: any) {
+  let lastError: any;
+  for (const model of GEMINI_MODELS) {
+    try {
+      return await client.models.generateContent({ ...params, model });
+    } catch (err: any) {
+      lastError = err;
+      const msg = String(err?.message || err);
+      // On ne change de modèle que si le modèle lui-même pose problème
+      if (!/NOT_FOUND|404|no longer available|not supported|UNAVAILABLE|503|overloaded/i.test(msg)) throw err;
+      console.warn(`[gemini] ${model} indisponible, essai du suivant`);
+    }
+  }
+  throw lastError;
+}
+
 function getAI() {
   if (!ai) {
     const key = process.env.GEMINI_API_KEY;
@@ -71,7 +90,7 @@ Tu DOIS estimer AUTOMATIQUEMENT leurs valeurs nutritionnelles (calories, protéi
 L'utilisateur s'attend à ce que tu connaisses ces valeurs.
 Renvoie UNIQUEMENT un tableau JSON contenant des objets avec ces clés : "name", "kcal", "protein", "carbs", "fat", "unit", "family", "dominantMacro", "conservation", "family" (ex: Viandes blanches, Légumes, etc), "dominantMacro" (Protéines, Glucides, Lipides, Mixte, Aucune), "conservation" (Frais, Sec, Surgelé, Conserve).`;
 
-      const response = await aiClient.models.generateContent({
+      const response = await generateWithFallback(aiClient, {
         model: 'gemini-2.5-flash',
         contents: [{ role: 'user', parts: [{ inlineData: { data: base64Data, mimeType } }, { text: prompt }] }],
         config: { responseMimeType: "application/json" }
@@ -97,7 +116,7 @@ Renvoie UNIQUEMENT un tableau JSON contenant des objets avec ces clés : "name",
 Génère 3 à 5 suggestions ultra-pertinentes. Pour chaque suggestion, fournis les vraies valeurs nutritionnelles estimées pour 100g.
 Renvoie UNIQUEMENT un tableau JSON avec les clés: "name", "kcal", "protein", "carbs", "fat", "unit", "family", "dominantMacro", "conservation" (utilise "100g" par défaut).`;
 
-      const response = await aiClient.models.generateContent({
+      const response = await generateWithFallback(aiClient, {
         model: 'gemini-2.5-flash',
         contents: prompt,
         config: { responseMimeType: "application/json" }
@@ -128,7 +147,7 @@ Identifie l'aliment principal ou le plat.
 Estime ses valeurs nutritionnelles (kcal, protéines, glucides, lipides) pour 100g ou pour la portion visible.
 Renvoie UNIQUEMENT un objet JSON (pas de tableau) avec ces clés : "name", "kcal", "protein", "carbs", "fat", "unit", "family", "dominantMacro", "conservation".`;
 
-      const response = await aiClient.models.generateContent({
+      const response = await generateWithFallback(aiClient, {
         model: 'gemini-2.5-flash',
         contents: [{ role: 'user', parts: [{ inlineData: { data: base64Data, mimeType } }, { text: prompt }] }],
         config: { responseMimeType: "application/json" }
@@ -193,7 +212,7 @@ Renvoie UNIQUEMENT un objet JSON valide (pas de markdown) avec cette structure :
   ]
 }`;
 
-      const response = await aiClient.models.generateContent({
+      const response = await generateWithFallback(aiClient, {
         model: 'gemini-2.5-flash',
         contents: [
           {
@@ -247,7 +266,7 @@ Renvoie UNIQUEMENT un objet JSON valide avec TROIS clés :
 - "transcript" (chaîne de caractères) : Donne le calcul de chaque élément. Exemple : "Voici l'estimation : Kebab (~850 kcal), Frites (~400 kcal), Sauce blanche (~150 kcal). Total : 1400 kcal."
 Aucun autre texte, pas de markdown.`;
 
-      const response = await aiClient.models.generateContent({
+      const response = await generateWithFallback(aiClient, {
         model: 'gemini-2.5-flash',
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         config: { responseMimeType: "application/json" }
@@ -296,7 +315,7 @@ Renvoie UNIQUEMENT un objet JSON valide avec :
 - "fatsTarget" (nombre entier)
 Aucun texte supplémentaire, pas de markdown.`;
 
-      const response = await aiClient.models.generateContent({
+      const response = await generateWithFallback(aiClient, {
         model: 'gemini-2.5-flash',
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         config: { responseMimeType: "application/json" }
@@ -348,7 +367,7 @@ Ne renvoie aucun autre texte ni markdown.`;
         contents.push({ role: 'user', parts: [{ text: prompt }] });
       }
 
-      const response = await aiClient.models.generateContent({
+      const response = await generateWithFallback(aiClient, {
         model: 'gemini-2.5-flash',
         contents,
         config: { responseMimeType: "application/json" }
@@ -399,7 +418,7 @@ Structure JSON attendue :
   "range": "string" // par exemple "200 - 250 kcal"
 }`;
 
-      const response = await aiClient.models.generateContent({
+      const response = await generateWithFallback(aiClient, {
         model: 'gemini-2.5-flash',
         contents: prompt,
         config: {
@@ -457,7 +476,7 @@ Renvoie UNIQUEMENT un JSON contenant les clés du plan ajusté. Exemple :
 }
 Aucun autre texte ni markdown.`;
       
-      const response = await aiClient.models.generateContent({
+      const response = await generateWithFallback(aiClient, {
         model: 'gemini-2.5-flash',
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         config: { responseMimeType: "application/json" }
