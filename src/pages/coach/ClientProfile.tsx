@@ -1471,16 +1471,16 @@ export const ClientProfile: React.FC<Props> = ({ client, onBack }) => {
                     
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-xs font-bold text-zinc-500 uppercase tracking-wider mb-2">Meal Prep</label>
+                        <label className="block text-xs font-bold text-zinc-500 uppercase tracking-wider mb-2">Quand il cuisine</label>
                         <select 
                           value={clientSettings.mealPrepPreference || 'instant'}
                           onChange={(e) => handleUpdateSettings({ mealPrepPreference: e.target.value as any })}
                           className="w-full bg-zinc-950 border border-zinc-800 rounded-xl p-3 text-zinc-100 font-medium focus:ring-1 focus:ring-amber-500 focus:border-amber-500 outline-none"
                         >
-                          <option value="instant">Cuisine à l'instant</option>
-                          <option value="plusieurs_portions">Plusieurs portions</option>
-                          <option value="plusieurs_jours">Batch cooking (2-3j)</option>
-                          <option value="non">Pas de meal prep</option>
+                          <option value="instant">Au moment du repas</option>
+                          <option value="plusieurs_portions">2-3 repas d'avance</option>
+                          <option value="plusieurs_jours">Une fois pour la semaine</option>
+                          <option value="non">Je ne cuisine pas</option>
                         </select>
                       </div>
                       <div>
@@ -1816,6 +1816,15 @@ export const ClientProfile: React.FC<Props> = ({ client, onBack }) => {
                     {clubPrograms.length} programmes club • {homeOutdoorPrograms.length} domicile/ext.
                   </span>
                 </div>
+
+                <SportAiProposal
+                  client={currentClient}
+                  programs={clubPrograms}
+                  onApply={(programId) => {
+                    setChosenProgramId(programId);
+                    assignProgramToUser(programId, currentClient.id);
+                  }}
+                />
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   <div className="md:col-span-1 space-y-4">
@@ -2760,6 +2769,84 @@ export const ClientProfile: React.FC<Props> = ({ client, onBack }) => {
               </button>
             </div>
           </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const SportAiProposal: React.FC<{ client: User; programs: any[]; onApply: (id: string) => void }> = ({ client, programs, onApply }) => {
+  const [loading, setLoading] = React.useState(false);
+  const [error, setError] = React.useState('');
+  const [result, setResult] = React.useState<any>(null);
+  const run = async () => {
+    setLoading(true); setError('');
+    try {
+      const r = await fetch('/api/suggest-sport-program', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          member: { prenom: client.name?.split(' ')[0] },
+          bilan: client.bilanDeForme,
+          questionnaire: client.sportQuestionnaire,
+          programs: programs.map(p => ({ id: p.id, titre: p.title, objectif: p.objective, niveau: p.level, frequence: p.frequencyHebdo || p.weeklyFrequency, description: (p.description || '').slice(0, 300) })),
+        }),
+      });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || 'Erreur');
+      setResult(data);
+    } catch (e: any) {
+      setError(e.message || 'Proposition impossible');
+    } finally {
+      setLoading(false);
+    }
+  };
+  const chosen = result && programs.find(p => p.id === result.programId);
+  const Line = ({ label, value }: { label: string; value?: string }) =>
+    value ? <p className="text-xs text-zinc-300"><strong className="text-white">{label} :</strong> {value}</p> : null;
+  return (
+    <div className="mb-6 bg-gradient-to-br from-emerald-500/10 to-zinc-950 border border-emerald-500/25 rounded-2xl p-4 space-y-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <span className="text-[11px] font-black uppercase tracking-widest text-emerald-400 block">Proposition IA</span>
+          <p className="text-xs text-zinc-400">Construite à partir de toutes les réponses du bilan de forme et du questionnaire Natif Training.</p>
+        </div>
+        <button onClick={run} disabled={loading || (!client.sportQuestionnaire && !client.bilanDeForme)}
+          className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-zinc-950 text-xs font-black whitespace-nowrap">
+          {loading ? 'Analyse en cours…' : result ? 'Relancer' : 'Proposer un programme'}
+        </button>
+      </div>
+      {error && <p className="text-xs text-red-400">{error}</p>}
+      {result && (
+        <div className="space-y-2 pt-2 border-t border-zinc-800">
+          <p className="text-sm text-white font-bold">
+            {chosen ? `Programme conseillé : ${chosen.title}` : 'Aucun programme existant ne convient : à créer sur mesure.'}
+          </p>
+          <Line label="Pourquoi" value={result.pourquoi} />
+          <Line label="Fréquence" value={result.frequence} />
+          <Line label="Jours" value={result.jours} />
+          <Line label="Séance type" value={result.structureSeance} />
+          <Line label="Cardio" value={result.cardio} />
+          <Line label="Mobilité" value={result.mobilite} />
+          <Line label="Cours collectifs" value={result.coursCollectifs} />
+          <Line label="Domicile / extérieur" value={result.domicileExterieur} />
+          <Line label="Accompagnement" value={result.accompagnement} />
+          {Array.isArray(result.vigilance) && result.vigilance.length > 0 && (
+            <div className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-xl p-2.5">
+              <strong>Vigilance :</strong> {result.vigilance.join(' • ')}
+            </div>
+          )}
+          {Array.isArray(result.reponsesUtilisees) && result.reponsesUtilisees.length > 0 && (
+            <details className="text-xs text-zinc-400">
+              <summary className="cursor-pointer text-zinc-300 font-semibold">Comment chaque réponse est utilisée</summary>
+              <ul className="list-disc pl-5 mt-1 space-y-0.5">{result.reponsesUtilisees.map((r: string) => <li key={r}>{r}</li>)}</ul>
+            </details>
+          )}
+          {chosen && (
+            <button onClick={() => onApply(chosen.id)} className="mt-1 px-4 py-2 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-black">
+              Attribuer ce programme
+            </button>
+          )}
         </div>
       )}
     </div>

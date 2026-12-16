@@ -491,5 +491,51 @@ Aucun autre texte ni markdown.`;
     }
   });
 
+
+  // Proposition de programme sportif : utilise TOUT le bilan de forme et le questionnaire Natif Training
+  app.post('/api/suggest-sport-program', async (req, res) => {
+    try {
+      const { bilan, questionnaire, programs, member } = req.body || {};
+      if (!questionnaire && !bilan) return res.status(400).json({ error: 'Bilan ou questionnaire requis' });
+      const prompt = `Tu es le coach référent d'un club de sport premium d'accompagnement personnalisé (Natif Body).
+À partir du bilan de forme et du questionnaire de l'adhérent, propose comment construire son programme.
+Utilise CHAQUE information fournie (objectifs, ressentis, condition physique, contraintes et douleurs, disponibilités, jours choisis,
+approche de séance choisie, expérience, connaissance des appareils, aisance en salle, niveau de suivi attendu, sport préparé,
+cours collectifs, programme domicile/extérieur, exercices refusés, priorités santé) et explique comment elle est prise en compte.
+Choisis le programme existant le plus adapté dans la liste (par son id), ou "aucun" si aucun ne convient.
+Ne pose aucun diagnostic médical ; en cas de douleur, recommande la prudence et l'adaptation.
+
+Adhérent : ${JSON.stringify(member || {})}
+Bilan de forme : ${JSON.stringify(bilan || {})}
+Questionnaire Natif Training : ${JSON.stringify(questionnaire || {})}
+Programmes disponibles : ${JSON.stringify(programs || [])}
+
+Réponds UNIQUEMENT en JSON, en français, avec cette structure :
+{
+  "programId": "id du programme ou aucun",
+  "pourquoi": "2-3 phrases",
+  "frequence": "ex : 3 séances par semaine",
+  "jours": "répartition conseillée sur ses jours",
+  "structureSeance": "déroulé type d'une séance",
+  "cardio": "place du cardio",
+  "mobilite": "place de la mobilité",
+  "coursCollectifs": "cours conseillés ou vide",
+  "domicileExterieur": "contenu du programme complémentaire ou vide",
+  "accompagnement": "comment le coach doit le suivre (aisance en salle, niveau de suivi attendu)",
+  "vigilance": ["points d'attention : contraintes, exercices à éviter…"],
+  "reponsesUtilisees": ["réponse → comment elle est utilisée"]
+}`;
+      const response = await generateWithFallback(getAI(), {
+        contents: prompt,
+        config: { responseMimeType: 'application/json' },
+      });
+      let jsonStr = (response.text || '').trim().replace(/```json/g, '').replace(/```/g, '').trim();
+      res.json(JSON.parse(jsonStr));
+    } catch (error: any) {
+      console.error('Error suggesting sport program:', error);
+      res.status(500).json({ error: error.message || 'Proposition impossible.' });
+    }
+  });
+
   return app;
 }

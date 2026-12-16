@@ -1,4 +1,5 @@
 import { generateActivationCode } from '../lib/cloudSync';
+import { PREP_MY_MEAL } from '../config/partners';
 import React, { useState, useMemo, useEffect } from 'react';
 import { useAppContext } from '../store/AppContext';
 import { User, UserSettings, Goal, Food } from '../types';
@@ -397,6 +398,15 @@ export const SignupWizard: React.FC<{
   const [tastePreference, setTastePreference] = useState<'salé' | 'sucré' | 'les_deux'>(
     () => targetExistingUser?.settings?.tastePreference || 'les_deux'
   );
+  const [foodSources, setFoodSources] = useState<'' | 'classic' | 'mixed'>(() => {
+    const fs = targetExistingUser?.settings?.foodSources;
+    if (fs === 'classic') return 'classic';
+    if (fs === 'mixed' || fs === 'pmm') return 'mixed';
+    return '';
+  });
+  const [pmmDistribution, setPmmDistribution] = useState<'' | 'midi_soir' | 'midi_only' | 'soir_only'>(
+    () => targetExistingUser?.settings?.pmmDistribution || ''
+  );
   const [pmmSavorySides, setPmmSavorySides] = useState<'non' | 'oui'>(
     () => targetExistingUser?.settings?.pmmSavorySides || 'non'
   );
@@ -415,11 +425,11 @@ export const SignupWizard: React.FC<{
   );
   
   // 8. Cooking Habits
-  const [cookingDesire, setCookingDesire] = useState<'oui' | 'simple' | 'assemblage' | 'non'>(
-    () => targetExistingUser?.settings?.cookingDesire || 'simple'
+  const [cookingDesire, setCookingDesire] = useState<'' | 'oui' | 'simple' | 'assemblage' | 'non'>(
+    () => targetExistingUser?.settings?.cookingDesire || ''
   );
-  const [mealPrepPreference, setMealPrepPreference] = useState<'instant' | 'plusieurs_portions' | 'plusieurs_jours' | 'non'>(
-    () => targetExistingUser?.settings?.mealPrepPreference || 'plusieurs_portions'
+  const [mealPrepPreference, setMealPrepPreference] = useState<'' | 'instant' | 'plusieurs_portions' | 'plusieurs_jours' | 'non'>(
+    () => targetExistingUser?.settings?.mealPrepPreference || ''
   );
   const [mealVariety] = useState<'different' | 'repetitif' | 'tres_repetitif'>(
     () => targetExistingUser?.settings?.mealVariety || 'repetitif'
@@ -476,8 +486,8 @@ export const SignupWizard: React.FC<{
       case 4: return true;
       case 5: return true;
       case 6: return mealsCount > 0;
-      case 7: return true;
-      case 8: return true;
+      case 7: return foodSources !== '' && (foodSources === 'classic' || pmmDistribution !== '');
+      case 8: return cookingDesire !== '' && mealPrepPreference !== '';
       case 9: return selectedShops.length > 0;
       default: return true;
     }
@@ -585,7 +595,9 @@ export const SignupWizard: React.FC<{
         snacksCount, 
         tastePreference, 
         breakfastPreference, 
-        pmmSavorySides,
+        pmmSavorySides: foodSources === 'mixed' ? pmmSavorySides : 'non',
+        foodSources: foodSources || 'classic',
+        pmmDistribution: foodSources === 'mixed' ? (pmmDistribution || 'midi_soir') : undefined,
         dessertPreference, 
         dessertTypes: dessertPreference === 'oui' ? dessertTypes : [],
         dessertMeals: dessertPreference === 'oui' ? dessertMeals : [],
@@ -593,8 +605,8 @@ export const SignupWizard: React.FC<{
         favoriteFoods: preferredFoods, 
         dislikedFoods,
         dietaryExclusions,
-        cookingDesire,
-        mealPrepPreference,
+        cookingDesire: (cookingDesire || 'simple') as any,
+        mealPrepPreference: (mealPrepPreference || 'instant') as any,
         mealVariety,
         kitchenEquipment: [],
         baseKcal: targetKcal, 
@@ -606,7 +618,7 @@ export const SignupWizard: React.FC<{
         shops: selectedShops,
         dietIntensity: dietIntensity || 'maintien',
         allowedFoodIds: finalAllowedFoods,
-        allowedPmmIds: [],
+        allowedPmmIds: foodSources === 'mixed' ? prepMyMeals.map(p => p.id) : [],
         allowedSupplementIds: supplements.map(s => s.id)
       };
       
@@ -1211,38 +1223,94 @@ export const SignupWizard: React.FC<{
                   </div>
                 </div>
 
-                {/* QUESTION 1: PMM Savory sides */}
-                <div className="space-y-2.5 pt-2 border-t border-zinc-800">
+                {/* QUESTION 1: Cuisine maison ou Prep My Meal */}
+                <div className="space-y-3 pt-2 border-t border-zinc-800">
                   <label className="text-zinc-300 font-bold text-sm leading-snug block">
-                    1. Lorsqu’un repas contient un plat Prep My Meal, souhaites-tu ajouter d’autres aliments salés en accompagnement ?
+                    1. Comment veux-tu t'organiser pour tes repas ?
                   </label>
                   <div className="grid grid-cols-1 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setPmmSavorySides('non')}
-                      className={`p-4 text-left rounded-2xl transition-all border-2 ${
-                        pmmSavorySides === 'non'
-                          ? 'bg-emerald-500/10 border-emerald-500 text-emerald-300'
-                          : 'bg-zinc-900/50 border-zinc-800 text-zinc-300 hover:border-zinc-700'
-                      }`}
-                    >
-                      <div className="font-bold text-sm">Non, aucun accompagnement salé (plat seul par défaut)</div>
-                      <div className="text-xs text-zinc-400 mt-0.5">Le repas contiendra uniquement le plat Prep My Meal, sans légumes ou féculents supplémentaires.</div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setPmmSavorySides('oui')}
-                      className={`p-4 text-left rounded-2xl transition-all border-2 ${
-                        pmmSavorySides === 'oui'
-                          ? 'bg-emerald-500/10 border-emerald-500 text-emerald-300'
-                          : 'bg-zinc-900/50 border-zinc-800 text-zinc-300 hover:border-zinc-700'
-                      }`}
-                    >
-                      <div className="font-bold text-sm">Oui, ajouter des accompagnements salés</div>
-                      <div className="text-xs text-zinc-400 mt-0.5">Autoriser des légumes ou accompagnements légers en complément du plat.</div>
-                    </button>
+                    {[
+                      { id: 'classic', titre: 'Je cuisine tous mes repas moi-même', desc: 'Ton plan est construit uniquement avec des aliments à cuisiner ou assembler.' },
+                      { id: 'mixed', titre: 'Je cuisine + des plats Prep My Meal', desc: 'Des plats déjà cuisinés, équilibrés et riches en protéines, livrés chez toi : on les intègre à ton plan en plus de tes repas maison.' },
+                    ].map(o => (
+                      <button
+                        type="button"
+                        key={o.id}
+                        onClick={() => setFoodSources(o.id as any)}
+                        className={`p-4 text-left rounded-2xl transition-all border-2 flex items-start gap-3 ${
+                          foodSources === o.id ? 'bg-emerald-500/10 border-emerald-500' : 'bg-zinc-900/50 border-zinc-800 hover:border-zinc-700'
+                        }`}
+                      >
+                        <span className={`mt-0.5 w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 ${foodSources === o.id ? 'bg-emerald-500 border-emerald-500' : 'border-zinc-600'}`}>
+                          {foodSources === o.id && <CheckCircle2 className="w-4 h-4 text-zinc-950" />}
+                        </span>
+                        <span>
+                          <span className={`font-bold text-sm block ${foodSources === o.id ? 'text-emerald-300' : 'text-zinc-100'}`}>{o.titre}</span>
+                          <span className="text-xs text-zinc-400 mt-0.5 block">{o.desc}</span>
+                        </span>
+                      </button>
+                    ))}
                   </div>
+
+                  {foodSources === 'mixed' && (
+                    <div className="bg-zinc-900/70 border border-emerald-500/25 rounded-2xl p-4 space-y-4">
+                      <div className="text-xs text-zinc-300 leading-relaxed">
+                        Tu pourras commander tes plats quand tu veux sur le site de Prep My Meal, ce n'est pas obligatoire pour valider ton questionnaire.
+                        <a href={PREP_MY_MEAL.url} target="_blank" rel="noopener noreferrer" className="block mt-2 font-bold text-emerald-400 hover:text-emerald-300 underline underline-offset-2">
+                          Découvrir Prep My Meal →
+                        </a>
+                        {PREP_MY_MEAL.referralCode && (
+                          <span className="mt-2 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold">
+                            Code de parrainage Natif Body : <span className="font-mono tracking-wider text-white">{PREP_MY_MEAL.referralCode}</span>
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="space-y-2">
+                        <span className="text-zinc-300 font-bold text-xs uppercase tracking-wider block">Sur quels repas veux-tu un plat Prep My Meal ?</span>
+                        <div className="grid grid-cols-3 gap-2">
+                          {[
+                            { id: 'midi_only', label: 'Le midi' },
+                            { id: 'soir_only', label: 'Le soir' },
+                            { id: 'midi_soir', label: 'Midi et soir' },
+                          ].map(d => (
+                            <button
+                              type="button"
+                              key={d.id}
+                              onClick={() => setPmmDistribution(d.id as any)}
+                              className={`py-3 rounded-xl text-sm font-bold border-2 transition-all ${
+                                pmmDistribution === d.id ? 'bg-emerald-500/10 border-emerald-500 text-emerald-300' : 'bg-zinc-950/60 border-zinc-800 text-zinc-300 hover:border-zinc-700'
+                              }`}
+                            >
+                              {d.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <span className="text-zinc-300 font-bold text-xs uppercase tracking-wider block">Avec ton plat Prep My Meal, veux-tu un accompagnement ?</span>
+                        <div className="grid grid-cols-2 gap-2">
+                          {[
+                            { id: 'non', label: 'Non, le plat seul', desc: 'Le plat suffit' },
+                            { id: 'oui', label: 'Oui', desc: 'Légumes ou féculent en plus' },
+                          ].map(o => (
+                            <button
+                              type="button"
+                              key={o.id}
+                              onClick={() => setPmmSavorySides(o.id as any)}
+                              className={`p-3 text-left rounded-xl border-2 transition-all ${
+                                pmmSavorySides === o.id ? 'bg-emerald-500/10 border-emerald-500' : 'bg-zinc-950/60 border-zinc-800 hover:border-zinc-700'
+                              }`}
+                            >
+                              <span className={`text-sm font-bold block ${pmmSavorySides === o.id ? 'text-emerald-300' : 'text-zinc-100'}`}>{o.label}</span>
+                              <span className="text-[11px] text-zinc-400">{o.desc}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* QUESTION 2: Dessert */}
@@ -1384,13 +1452,19 @@ export const SignupWizard: React.FC<{
                   </div>
                 </div>
                 <div className="space-y-3">
-                  <label className="text-zinc-400 font-bold text-sm uppercase tracking-wider">Préparation (Meal Prep)</label>
+                  <label className="text-zinc-400 font-bold text-sm uppercase tracking-wider">Quand cuisines-tu tes repas ?</label>
                   <div className="grid grid-cols-1 gap-3">
                     <button onClick={() => setMealPrepPreference('instant')} className={`p-4 text-left rounded-2xl transition-all border-2 ${mealPrepPreference === 'instant' ? 'bg-emerald-500/10 border-emerald-500 text-emerald-400' : 'bg-zinc-900/50 border-zinc-800'}`}>
                       <div className={`font-bold ${mealPrepPreference === 'instant' ? 'text-emerald-400' : 'text-zinc-100'}`}>Je cuisine pour le repas même</div>
+                      <div className="text-xs text-zinc-400 mt-0.5">Ton plan te propose des recettes rapides à faire au moment de manger.</div>
                     </button>
                     <button onClick={() => setMealPrepPreference('plusieurs_portions')} className={`p-4 text-left rounded-2xl transition-all border-2 ${mealPrepPreference === 'plusieurs_portions' ? 'bg-emerald-500/10 border-emerald-500 text-emerald-400' : 'bg-zinc-900/50 border-zinc-800'}`}>
                       <div className={`font-bold ${mealPrepPreference === 'plusieurs_portions' ? 'text-emerald-400' : 'text-zinc-100'}`}>Je prépare pour 2-3 repas en avance</div>
+                      <div className="text-xs text-zinc-400 mt-0.5">Tu cuisines en plus grande quantité : ton plan t'indique quoi doubler pour les repas suivants.</div>
+                    </button>
+                    <button onClick={() => setMealPrepPreference('plusieurs_jours')} className={`p-4 text-left rounded-2xl transition-all border-2 ${mealPrepPreference === 'plusieurs_jours' ? 'bg-emerald-500/10 border-emerald-500 text-emerald-400' : 'bg-zinc-900/50 border-zinc-800'}`}>
+                      <div className={`font-bold ${mealPrepPreference === 'plusieurs_jours' ? 'text-emerald-400' : 'text-zinc-100'}`}>Je prépare une fois pour toute la semaine</div>
+                      <div className="text-xs text-zinc-400 mt-0.5">Une session de cuisine (ex. le dimanche) : ton plan te donne la liste à préparer pour plusieurs jours.</div>
                     </button>
                   </div>
                 </div>

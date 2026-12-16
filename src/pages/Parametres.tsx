@@ -700,15 +700,15 @@ export const Parametres: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-zinc-500 uppercase tracking-wider mb-2">Organisation (Meal Prep)</label>
+                <label className="block text-xs font-bold text-zinc-500 uppercase tracking-wider mb-2">Quand je cuisine</label>
                 <select disabled={isLockedForViewer('foodPreferences')} value={userSettings.mealPrepPreference || 'instant'}
                   onChange={(e) => handleUpdateSettings({ mealPrepPreference: e.target.value })}
                   className="w-full bg-zinc-950 border border-zinc-800 rounded-xl p-3 text-zinc-100 font-medium disabled:opacity-50 disabled:cursor-not-allowed focus:ring-1 focus:ring-amber-500 focus:border-amber-500 outline-none text-sm"
                 >
-                  <option value="instant">Cuisine à l'instant</option>
-                  <option value="plusieurs_portions">Plusieurs portions</option>
-                  <option value="plusieurs_jours">Batch cooking (2-3 jours)</option>
-                  <option value="non">Pas de meal prep</option>
+                  <option value="instant">Au moment du repas</option>
+                  <option value="plusieurs_portions">2-3 repas d'avance</option>
+                  <option value="plusieurs_jours">Une fois pour la semaine</option>
+                  <option value="non">Je ne cuisine pas</option>
                 </select>
               </div>
 
