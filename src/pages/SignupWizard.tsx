@@ -596,7 +596,7 @@ export const SignupWizard: React.FC<{
         snacksCount, 
         tastePreference, 
         breakfastPreference, 
-        pmmSavorySides: foodSources === 'mixed' ? pmmSavorySides : 'non',
+        pmmSavorySides: 'non', // le plat Prep My Meal suffit, pas d'accompagnement ajouté
         foodSources: foodSources || 'classic',
         pmmDistribution: foodSources === 'mixed' ? (pmmDistribution || 'midi_soir') : undefined,
         dessertPreference, 
@@ -1290,27 +1290,6 @@ export const SignupWizard: React.FC<{
                         </div>
                       </div>
 
-                      <div className="space-y-2">
-                        <span className="text-zinc-300 font-bold text-xs uppercase tracking-wider block">Avec ton plat Prep My Meal, veux-tu un accompagnement ?</span>
-                        <div className="grid grid-cols-2 gap-2">
-                          {[
-                            { id: 'non', label: 'Non, le plat seul', desc: 'Le plat suffit' },
-                            { id: 'oui', label: 'Oui', desc: 'Légumes ou féculent en plus' },
-                          ].map(o => (
-                            <button
-                              type="button"
-                              key={o.id}
-                              onClick={() => setPmmSavorySides(o.id as any)}
-                              className={`p-3 text-left rounded-xl border-2 transition-all ${
-                                pmmSavorySides === o.id ? 'bg-emerald-500/10 border-emerald-500' : 'bg-zinc-950/60 border-zinc-800 hover:border-zinc-700'
-                              }`}
-                            >
-                              <span className={`text-sm font-bold block ${pmmSavorySides === o.id ? 'text-emerald-300' : 'text-zinc-100'}`}>{o.label}</span>
-                              <span className="text-[11px] text-zinc-400">{o.desc}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
                     </div>
                   )}
                 </div>

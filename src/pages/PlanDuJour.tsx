@@ -628,7 +628,7 @@ export const PlanDuJour: React.FC<{ clientOverride?: User }> = ({ clientOverride
         const foodName = (id: string) => foods.find(f => f.id === id)?.name || id;
         const fmt = (q: number) => q >= 1000 ? `${(q / 1000).toFixed(1).replace('.0', '')} kg` : `${Math.round(q)} g`;
         const pmmLine = usesPmm
-          ? `${(settings.pmmDistribution || pmmDistribution) === 'midi_only' ? 'Le midi' : (settings.pmmDistribution || pmmDistribution) === 'soir_only' ? 'Le soir' : 'Midi et soir'} : ton plat Prep My Meal${settings.pmmSavorySides === 'oui' ? ', avec un accompagnement' : ', rien à cuisiner'}.`
+          ? `${(settings.pmmDistribution || pmmDistribution) === 'midi_only' ? 'Le midi' : (settings.pmmDistribution || pmmDistribution) === 'soir_only' ? 'Le soir' : 'Midi et soir'} : ton plat Prep My Meal, rien à cuisiner.`
           : '';
         if (cooked.length === 0 && !pmmLine) return null;
 
